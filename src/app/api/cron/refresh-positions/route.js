@@ -6,9 +6,9 @@ import { buscarPosicionVesselFinder, buscarSchedulePorMmsi, buscarScheduleBarco,
 // GET /api/cron/refresh-positions
 // Envía posición actual de cada contenedor en tránsito por WhatsApp.
 // Si la fecha de llegada cambia más de 4 horas, lo avisa también.
-// Crontab: 0 9,12,16,22 * * * curl -s "http://localhost:3000/api/cron/refresh-positions"
+// Crontab: 0 9,12,16,22 * * * curl -s --max-time 300 -H "x-cron-secret: $CRON_SECRET" "http://localhost:3000/api/cron/refresh-positions"
 export async function GET(request) {
-  const secret = request.nextUrl.searchParams.get('secret');
+  const secret = request.headers.get('x-cron-secret') ?? request.nextUrl.searchParams.get('secret');
   if (!process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   }

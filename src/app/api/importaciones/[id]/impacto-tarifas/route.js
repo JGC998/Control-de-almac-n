@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { logApiError } from '@/lib/logger';
 
 export async function GET(req, { params }) {
   const { id } = await params;
@@ -66,6 +67,7 @@ export async function GET(req, { params }) {
 
     return NextResponse.json({ entradas });
   } catch (error) {
+    logApiError(error, 'GET /api/importaciones/[id]/impacto-tarifas');
     return NextResponse.json({ error: 'Error al obtener impacto de tarifas' }, { status: 500 });
   }
 }

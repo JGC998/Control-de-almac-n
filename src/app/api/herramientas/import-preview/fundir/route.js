@@ -1,17 +1,49 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { db as prisma } from '@/lib/db';
+import { logApiError } from '@/lib/logger';
+import { z } from 'zod';
+
+const toNum = (v) => { const n = Number(v); return isNaN(n) ? undefined : n; };
+
+const actualizarSchema = z.object({
+  accion: z.literal('actualizar'),
+  productoId: z.string().min(1),
+  pvpNuevo: z.number().positive().optional(),
+  udsNuevas: z.number().int().min(0).optional(),
+});
+
+const crearSchema = z.object({
+  accion: z.literal('crear'),
+  nombre: z.string().min(1).max(200),
+  espesor: z.number().positive().optional(),
+  ancho: z.number().positive().optional(),
+  largo: z.number().positive().optional(),
+  lonas: z.number().int().positive().optional(),
+  pvpNuevo: z.number().min(0).optional(),
+  udsNuevas: z.number().int().min(0).optional(),
+  materialNombre: z.string().max(100).optional(),
+  fabricanteNombre: z.string().max(100).optional(),
+});
 
 export async function POST(request) {
+  const cookieStore = await cookies();
+  if (!cookieStore.get('session')?.value) {
+    return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+  }
+
   try {
     const body = await request.json();
-    const { productoId, pvpNuevo, udsNuevas, accion } = body;
+    const { accion } = body;
 
     if (accion === 'actualizar') {
-      if (!productoId) return NextResponse.json({ error: 'productoId requerido' }, { status: 400 });
+      const parsed = actualizarSchema.safeParse(body);
+      if (!parsed.success) return NextResponse.json({ error: parsed.error.errors[0]?.message ?? 'Datos inválidos' }, { status: 400 });
+      const { productoId, pvpNuevo, udsNuevas } = parsed.data;
 
       const data = {};
-      if (pvpNuevo != null && pvpNuevo > 0) data.precioVenta = Number(pvpNuevo);
-      if (udsNuevas != null) data.unidadesVendidas = Math.round(Number(udsNuevas));
+      if (pvpNuevo != null) data.precioVenta = pvpNuevo;
+      if (udsNuevas != null) data.unidadesVendidas = udsNuevas;
 
       const producto = await prisma.producto.update({
         where: { id: productoId },
@@ -23,10 +55,20 @@ export async function POST(request) {
     }
 
     if (accion === 'crear') {
-      const { nombre, espesor, ancho, largo, lonas, materialNombre, fabricanteNombre } = body;
-      if (!nombre) return NextResponse.json({ error: 'nombre requerido' }, { status: 400 });
+      // Coerce numeric fields before validation
+      const coerced = {
+        ...body,
+        espesor: body.espesor != null ? toNum(body.espesor) : undefined,
+        ancho:   body.ancho   != null ? toNum(body.ancho)   : undefined,
+        largo:   body.largo   != null ? toNum(body.largo)   : undefined,
+        lonas:   body.lonas   != null ? toNum(body.lonas)   : undefined,
+        pvpNuevo:  body.pvpNuevo  != null ? toNum(body.pvpNuevo)  : undefined,
+        udsNuevas: body.udsNuevas != null ? toNum(body.udsNuevas) : undefined,
+      };
+      const parsed = crearSchema.safeParse(coerced);
+      if (!parsed.success) return NextResponse.json({ error: parsed.error.errors[0]?.message ?? 'Datos inválidos' }, { status: 400 });
+      const { nombre, espesor, ancho, largo, lonas, pvpNuevo, udsNuevas, materialNombre, fabricanteNombre } = parsed.data;
 
-      // Buscar materialId y fabricanteId por nombre (opcional)
       let materialId = null;
       let fabricanteId = null;
 
@@ -48,13 +90,13 @@ export async function POST(request) {
 
       const data = {
         nombre,
-        precioVenta: pvpNuevo != null ? Number(pvpNuevo) : 0,
-        unidadesVendidas: udsNuevas != null ? Math.round(Number(udsNuevas)) : 0,
+        precioVenta: pvpNuevo ?? 0,
+        unidadesVendidas: udsNuevas ?? 0,
       };
-      if (espesor != null) data.espesor = Number(espesor);
-      if (ancho   != null) data.ancho   = Number(ancho);
-      if (largo   != null) data.largo   = Number(largo);
-      if (lonas   != null) data.lonas   = Number(lonas);
+      if (espesor != null) data.espesor = espesor;
+      if (ancho   != null) data.ancho   = ancho;
+      if (largo   != null) data.largo   = largo;
+      if (lonas   != null) data.lonas   = lonas;
       if (materialId)  data.materialId  = materialId;
       if (fabricanteId) data.fabricanteId = fabricanteId;
 
@@ -68,6 +110,7 @@ export async function POST(request) {
 
     return NextResponse.json({ error: 'accion no reconocida' }, { status: 400 });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    logApiError(err, 'POST /api/herramientas/import-preview/fundir');
+    return NextResponse.json({ error: 'Error interno' }, { status: 500 });
   }
 }

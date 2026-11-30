@@ -22,7 +22,7 @@
 
 APP_URL="${APP_URL:-http://localhost:3000}"
 LOG_FILE="/var/log/crm-tracking.log"
-CRON_JOB="0 9 * * * curl -s -X POST ${APP_URL}/api/tracking/sync >> ${LOG_FILE} 2>&1"
+CRON_JOB="0 9 * * * curl -s --max-time 300 -X POST -H \"x-cron-secret: \$CRON_SECRET\" ${APP_URL}/api/tracking/sync >> ${LOG_FILE} 2>&1"
 
 echo "=== Configurando cron de tracking de contenedores ==="
 echo "URL de la app: ${APP_URL}"
@@ -46,7 +46,7 @@ echo ""
 crontab -l | grep "tracking"
 echo ""
 echo "Para probar manualmente ahora mismo:"
-echo "  curl -s -X POST ${APP_URL}/api/tracking/sync | python3 -m json.tool"
+echo "  curl -s --max-time 300 -X POST -H \"x-cron-secret: \$CRON_SECRET\" ${APP_URL}/api/tracking/sync | python3 -m json.tool"
 echo ""
 echo "Para ver el log en tiempo real:"
 echo "  tail -f ${LOG_FILE}"

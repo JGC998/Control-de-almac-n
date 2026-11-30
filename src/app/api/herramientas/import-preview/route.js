@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db as prisma } from '@/lib/db';
+import { logApiError } from '@/lib/logger';
 import candidatos from '../../../../../data/candidatos_precios.json';
 
 function simNombre(a, b) {
@@ -108,6 +109,7 @@ export async function GET() {
       productos: dbProductos,
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    logApiError(err, 'GET /api/herramientas/import-preview');
+    return NextResponse.json({ error: 'Error interno' }, { status: 500 });
   }
 }
