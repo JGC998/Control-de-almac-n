@@ -28,7 +28,7 @@ const crearSchema = z.object({
 
 export async function POST(request) {
   const cookieStore = await cookies();
-  if (!cookieStore.get('session')?.value) {
+  if (!cookieStore.get('crm-auth')?.value) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   }
 

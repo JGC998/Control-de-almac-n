@@ -41,7 +41,7 @@ export async function PUT(request) {
     return NextResponse.json(updated);
   } catch (error) {
     logApiError(error, 'PUT /api/tarifas-coste');
-    return NextResponse.json({ error: error?.message ?? 'Error al actualizar' }, { status: 500 });
+    return NextResponse.json({ error: 'Error al actualizar' }, { status: 500 });
   }
 }
 
@@ -82,6 +82,6 @@ export async function POST() {
     return NextResponse.json({ ok: true, migrados });
   } catch (error) {
     logApiError(error, 'POST /api/tarifas-coste backfill');
-    return NextResponse.json({ error: error?.message ?? 'Error en el backfill' }, { status: 500 });
+    return NextResponse.json({ error: 'Error en el backfill' }, { status: 500 });
   }
 }

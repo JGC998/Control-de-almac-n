@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
  * Consulta el estado actual del último contenedor activo y lo envía por WhatsApp.
  */
 export async function POST(request) {
-  const secret = request.nextUrl.searchParams.get('secret');
+  const secret = request.headers.get('x-cron-secret') ?? request.nextUrl.searchParams.get('secret');
   if (!process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   }
