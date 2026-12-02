@@ -1,41 +1,31 @@
 import { NextResponse } from 'next/server';
 import { logApiError } from '@/lib/logger';
-import { generarPackingListCompletoPDF } from '@/lib/pdfGenerator';
+import { generarPackingListMultiPalesPDF } from '@/lib/pdfGenerator';
 import { z } from 'zod';
 
-const itemSchema = z.object({
-  pale: z.number().optional(),
-  referencia: z.string().optional(),
-  descripcion: z.string().min(1),
-  cantidad: z.number().optional(),
-  pesoUnitario: z.number().optional(),
-  pesoTotal: z.number().optional(),
-});
-
-const packingListSchema = z.object({
-  remitente:    z.object({ nombre: z.string().optional() }).passthrough().optional(),
-  destinatario: z.object({ nombre: z.string().min(1) }).passthrough(),
-  referencia:   z.string().optional(),
-  fecha:        z.string().optional(),
-  observaciones: z.string().optional(),
-  items:        z.array(itemSchema).min(1),
+const schema = z.object({
+  pales: z.record(z.string(), z.array(z.object({
+    pedido: z.string(),
+    ref: z.string(),
+    cant: z.union([z.string(), z.number()]),
+  }))).refine(d => Object.keys(d).length > 0, 'Se necesita al menos un palé'),
 });
 
 export async function POST(request) {
   try {
     const raw = await request.json();
-    const parsed = packingListSchema.safeParse(raw);
+    const parsed = schema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json({ message: 'Datos inválidos', errors: parsed.error.flatten().fieldErrors }, { status: 400 });
     }
-    const pdfBuffer = await generarPackingListCompletoPDF(parsed.data);
-    const slug = (parsed.data.referencia || Date.now()).toString().replace(/[^a-zA-Z0-9_\-]/g, '-');
+    const pdfBuffer = await generarPackingListMultiPalesPDF(parsed.data.pales);
+    const totalPales = Object.keys(parsed.data.pales).length;
 
     return new NextResponse(pdfBuffer, {
       status: 200,
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="packing-list-${slug}.pdf"`,
+        'Content-Disposition': `attachment; filename="packing-list-${totalPales}-pales.pdf"`,
       },
     });
   } catch (error) {

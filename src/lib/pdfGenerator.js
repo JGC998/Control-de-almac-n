@@ -3010,6 +3010,68 @@ export async function generarPrefacturaMultiPDF(pedidos, palets, cliente, { tota
     return doc.output('arraybuffer');
 }
 
+// ─── Packing List multi-palé — un PDF landscape por palé ──────────────────────
+// palesData: { "1": [{pedido, ref, cant}, ...], "2": [...] }
+export async function generarPackingListMultiPalesPDF(palesData) {
+    const keys = Object.keys(palesData).sort((a, b) => Number(a) - Number(b));
+    const totalPales = keys.length;
+    const W = 297; const PAD = 15;
+
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+
+    keys.forEach((pKey, index) => {
+        if (index > 0) doc.addPage();
+
+        const items = palesData[pKey];
+        const numLineas = items.length;
+
+        // Tamaño de fuente dinámico (igual que la herramienta original)
+        let fontSize = Math.floor(140 / (numLineas + 2));
+        if (fontSize > 40) fontSize = 40;
+        if (fontSize < 8) fontSize = 8;
+
+        // Cabecera oscura
+        doc.setFillColor(30, 41, 59);
+        doc.rect(0, 0, W, 25, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFontSize(20);
+        doc.setFont('helvetica', 'bold');
+        doc.text('CONTENIDO DEL ENVÍO', PAD, 17);
+        doc.text(`PALÉ ${index + 1} / ${totalPales}`, W - PAD, 17, { align: 'right' });
+
+        // Cabeceras de columna
+        doc.setTextColor(0, 0, 0);
+        const hdrFontSize = Math.min(fontSize > 16 ? 16 : fontSize, 14);
+        doc.setFontSize(hdrFontSize);
+        let y = 45;
+        doc.text('REF. PEDIDO', PAD, y);
+        doc.text('REF. PRODUCTO', 100, y);
+        doc.text('CANTIDAD', 240, y);
+
+        y += fontSize / 2;
+        doc.setDrawColor(0); doc.setLineWidth(0.8);
+        doc.line(PAD, y, W - PAD, y);
+        y += fontSize;
+
+        // Filas
+        doc.setFontSize(fontSize);
+        doc.setFont('helvetica', 'normal');
+        items.forEach((item, idx) => {
+            if (idx % 2 === 0) {
+                doc.setFillColor(245, 247, 250);
+                doc.rect(PAD, y - fontSize * 0.8, W - PAD * 2, fontSize * 1.2, 'F');
+            }
+            doc.setTextColor(0);
+            doc.text(String(item.pedido || ''), PAD, y);
+            doc.text(String(item.ref || ''), 100, y);
+            doc.text(String(item.cant || ''), 240, y);
+            y += fontSize * 1.2;
+        });
+    });
+
+    return doc.output('arraybuffer');
+}
+
 // ─── Packing List completo (documento de expedición detallado) ─────────────────
 export async function generarPackingListCompletoPDF(datos) {
     const { remitente, destinatario, referencia, fecha, observaciones, items = [] } = datos;
