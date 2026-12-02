@@ -133,7 +133,7 @@ function PackingListPage() {
   const totalKg  = items.reduce((s, it) => s + (Number(it.pesoTotal) || 0), 0);
   const inputCls = 'input input-bordered input-sm w-full';
   const labelCls = 'label-text text-xs font-medium';
-  const pedidos = pedidosData?.pedidos || pedidosData || [];
+  const pedidos = pedidosData?.data || pedidosData?.pedidos || [];
 
   const AddressSection = ({ title, data, setData }) => (
     <div className="card bg-base-100 border border-base-300 shadow-sm">
