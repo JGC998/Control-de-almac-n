@@ -286,6 +286,9 @@ export default function PedidoDetalle() {
             <ClipboardList className="w-4 h-4" /> Nota de trabajo
           </Link>
         */}
+        <Link href={`/ventas/carta-porte?pedidoId=${id}`} className="btn btn-outline btn-warning gap-1">
+          <Truck className="w-4 h-4" /> Carta de porte
+        </Link>
         <button onClick={openEditModal} className="btn btn-outline btn-primary">
           <Edit className="w-4 h-4" /> Editar Pedido
         </button>

@@ -1,5 +1,5 @@
 import HubPage from '@/componentes/layout/HubPage';
-import { DollarSign, FileText, Package, FilePlus, PackagePlus, FileCheck, Layers, Ruler, Zap, Receipt } from 'lucide-react';
+import { DollarSign, FileText, Package, FilePlus, PackagePlus, FileCheck, Layers, Ruler, Zap, Receipt, Truck } from 'lucide-react';
 
 export const metadata = { title: 'Ventas — CRM Taller' };
 
@@ -60,6 +60,18 @@ export default function VentasHub() {
               titulo: 'Metrajes',
               descripcion: 'Precio de material por metros lineales para cualquier material del catálogo.',
               accion: 'Calcular',
+            },
+          ]
+        },
+        {
+          titulo: 'Expedición',
+          items: [
+            {
+              href: '/ventas/carta-porte',
+              icon: Truck,
+              titulo: 'Carta de porte',
+              descripcion: 'Genera el albarán de expedición para agencia de transporte o reparto propio. Carga los datos directamente desde un pedido.',
+              accion: 'Crear carta de porte',
             },
           ]
         },
