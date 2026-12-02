@@ -1,200 +1,191 @@
 "use client";
-import React from 'react';
 import { useParams } from 'next/navigation';
 import useSWR from 'swr';
 import Link from 'next/link';
-import {
-  Truck, ArrowLeft, Mail, Phone, MapPin, Package,
-  Calendar, TrendingUp, BarChart2, Layers,
-} from 'lucide-react';
+import { Factory, ArrowLeft, Package, TrendingUp, Euro, Ruler, Calendar } from 'lucide-react';
 import { fetcher } from '@/lib/fetcher';
 
-const fmt = (v, d = 2) => v != null
-  ? Number(v).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d })
-  : '—';
-
-const fmtFecha = (d) => d
-  ? new Date(d).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })
-  : '—';
+function fmtEur(n) {
+  return new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n || 0);
+}
+function fmtFecha(d) {
+  if (!d) return '—';
+  return new Date(d).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+function fmtNum(n, dec = 0) {
+  return new Intl.NumberFormat('es-ES', { maximumFractionDigits: dec }).format(n || 0);
+}
 
 const ESTADO_BADGE = {
-  BORRADOR:   'badge-ghost',
-  PEDIDO:     'badge-warning',
-  TRANSITO:   'badge-info',
-  ADUANA:     'badge-warning',
-  RECIBIDO:   'badge-success',
-  CANCELADO:  'badge-error',
+  BORRADOR: 'badge-ghost',
+  PEDIDO: 'badge-info',
+  TRANSITO: 'badge-warning',
+  ADUANA: 'badge-error',
+  RECIBIDO: 'badge-success',
 };
 
-export default function ProveedorFichaPage() {
+export default function FichaProveedorPage() {
   const { id } = useParams();
-  const { data, isLoading, error } = useSWR(
-    id ? `/api/proveedores/${id}/stats` : null,
-    fetcher,
+  const { data, isLoading } = useSWR(`/api/proveedores/${id}/estadisticas`, fetcher);
+
+  if (isLoading) return (
+    <div className="flex justify-center items-center min-h-screen">
+      <span className="loading loading-spinner loading-lg" />
+    </div>
   );
 
-  if (isLoading) {
-    return (
-      <div className="flex justify-center py-24">
-        <span className="loading loading-spinner loading-lg" />
-      </div>
-    );
-  }
+  if (!data?.proveedor) return (
+    <div className="p-6 text-center">
+      <p className="text-base-content/50">Proveedor no encontrado.</p>
+      <Link href="/gestion/catalogos/proveedores" className="btn btn-sm btn-ghost mt-2">Volver</Link>
+    </div>
+  );
 
-  if (error || !data) {
-    return (
-      <div className="p-6">
-        <div role="alert" className="alert alert-error max-w-md">
-          <span>No se ha podido cargar el proveedor.</span>
-        </div>
-      </div>
-    );
-  }
-
-  const { proveedor, stats, ultimosPedidos } = data;
+  const { proveedor, totalImportaciones, gastoTotalEUR, totalMetros, resumenPorAnyo, topMateriales, importaciones } = data;
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6">
-
-      {/* Volver */}
-      <Link href="/gestion/catalogos/proveedores" className="btn btn-ghost btn-sm gap-1.5 -ml-2">
-        <ArrowLeft className="w-4 h-4" /> Proveedores
-      </Link>
-
-      {/* Header */}
-      <div className="flex items-start gap-4">
-        <div className="p-3 bg-primary/10 rounded-xl shrink-0">
-          <Truck className="w-8 h-8 text-primary" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <h1 className="text-2xl font-bold">{proveedor.nombre}</h1>
-          <div className="flex flex-wrap gap-4 mt-2 text-sm text-base-content/60">
-            {proveedor.email && (
-              <span className="flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5" /> {proveedor.email}
-              </span>
-            )}
-            {proveedor.telefono && (
-              <span className="flex items-center gap-1.5">
-                <Phone className="w-3.5 h-3.5" /> {proveedor.telefono}
-              </span>
-            )}
-            {proveedor.direccion && (
-              <span className="flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5" /> {proveedor.direccion}
-              </span>
-            )}
+    <div className="p-4 max-w-5xl mx-auto">
+      {/* Cabecera */}
+      <div className="flex items-center gap-3 mb-6">
+        <Link href="/gestion/catalogos/proveedores" className="btn btn-ghost btn-sm">
+          <ArrowLeft className="w-4 h-4" />
+        </Link>
+        <div className="flex-1">
+          <h1 className="text-2xl font-bold flex items-center gap-2">
+            <Factory className="w-6 h-6 text-accent" /> {proveedor.nombre}
+          </h1>
+          <div className="flex flex-wrap gap-3 mt-1 text-sm text-base-content/60">
+            {proveedor.email && <span>✉ {proveedor.email}</span>}
+            {proveedor.telefono && <span>📞 {proveedor.telefono}</span>}
+            {proveedor.direccion && <span>📍 {proveedor.direccion}</span>}
           </div>
         </div>
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="stat bg-base-100 shadow rounded-xl py-3">
-          <div className="stat-title text-xs flex items-center gap-1">
-            <Package className="w-3.5 h-3.5" /> Importaciones
-          </div>
-          <div className="stat-value text-2xl">{stats.totalPedidos}</div>
-          {stats.primerPedido && (
-            <div className="stat-desc text-xs">desde {fmtFecha(stats.primerPedido)}</div>
-          )}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+        <div className="stat bg-base-200 rounded-xl py-3">
+          <div className="stat-figure text-accent"><Package className="w-6 h-6" /></div>
+          <div className="stat-title text-xs">Importaciones</div>
+          <div className="stat-value text-accent text-2xl">{totalImportaciones}</div>
         </div>
-        <div className="stat bg-base-100 shadow rounded-xl py-3">
-          <div className="stat-title text-xs flex items-center gap-1">
-            <Layers className="w-3.5 h-3.5" /> Bobinas
-          </div>
-          <div className="stat-value text-2xl">{stats.totalBobinas}</div>
-          <div className="stat-desc text-xs">unidades totales</div>
+        <div className="stat bg-base-200 rounded-xl py-3">
+          <div className="stat-figure text-success"><Euro className="w-6 h-6" /></div>
+          <div className="stat-title text-xs">Gasto total</div>
+          <div className="stat-value text-success text-2xl">{fmtEur(gastoTotalEUR)}</div>
         </div>
-        <div className="stat bg-base-100 shadow rounded-xl py-3">
-          <div className="stat-title text-xs flex items-center gap-1">
-            <TrendingUp className="w-3.5 h-3.5" /> Gasto total
-          </div>
-          <div className="stat-value text-xl">{fmt(stats.totalGastos)} €</div>
-          <div className="stat-desc text-xs">gastos registrados</div>
+        <div className="stat bg-base-200 rounded-xl py-3">
+          <div className="stat-figure text-info"><Ruler className="w-6 h-6" /></div>
+          <div className="stat-title text-xs">Metros comprados</div>
+          <div className="stat-value text-info text-2xl">{fmtNum(totalMetros)}</div>
+          <div className="stat-desc">metros lineales</div>
         </div>
-        <div className="stat bg-base-100 shadow rounded-xl py-3">
-          <div className="stat-title text-xs flex items-center gap-1">
-            <Calendar className="w-3.5 h-3.5" /> Último pedido
+        <div className="stat bg-base-200 rounded-xl py-3">
+          <div className="stat-figure text-warning"><TrendingUp className="w-6 h-6" /></div>
+          <div className="stat-title text-xs">Coste medio/m</div>
+          <div className="stat-value text-warning text-2xl">
+            {totalMetros > 0 ? fmtEur(gastoTotalEUR / totalMetros) : '—'}
           </div>
-          <div className="stat-value text-lg leading-tight">
-            {stats.ultimoPedido ? fmtFecha(stats.ultimoPedido) : '—'}
-          </div>
+          <div className="stat-desc">por metro lineal</div>
         </div>
       </div>
 
-      {/* Materiales más comprados */}
-      {stats.materialesMasComprados.length > 0 && (
-        <div className="card bg-base-100 shadow border border-base-200">
-          <div className="card-body py-4">
-            <h2 className="card-title text-base flex items-center gap-2">
-              <BarChart2 className="w-5 h-5 text-primary" />
-              Materiales más comprados
+      <div className="grid md:grid-cols-2 gap-5 mb-6">
+        {/* Por año */}
+        {resumenPorAnyo?.length > 0 && (
+          <div className="bg-base-200 rounded-xl p-4">
+            <h2 className="font-bold text-base mb-3 flex items-center gap-2">
+              <Calendar className="w-4 h-4" /> Actividad por año
             </h2>
-            <div className="flex flex-wrap gap-3 mt-2">
-              {stats.materialesMasComprados.map(m => (
-                <div key={m.material} className="flex items-center gap-2 px-3 py-1.5 bg-base-200 rounded-full">
-                  <span className="font-semibold text-sm">{m.material}</span>
-                  <span className="text-xs text-base-content/50 font-mono">{m.bobinas} bob.</span>
+            <table className="table table-sm">
+              <thead>
+                <tr>
+                  <th>Año</th>
+                  <th className="text-right">Importaciones</th>
+                  <th className="text-right">Gasto EUR</th>
+                  <th className="text-right">Metros</th>
+                </tr>
+              </thead>
+              <tbody>
+                {resumenPorAnyo.map(a => (
+                  <tr key={a.anyo}>
+                    <td className="font-bold">{a.anyo}</td>
+                    <td className="text-right font-mono">{a.importaciones}</td>
+                    <td className="text-right font-mono text-success">{fmtEur(a.gastoEUR)}</td>
+                    <td className="text-right font-mono">{fmtNum(a.metros)} m</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Top materiales */}
+        {topMateriales?.length > 0 && (
+          <div className="bg-base-200 rounded-xl p-4">
+            <h2 className="font-bold text-base mb-3 flex items-center gap-2">
+              <TrendingUp className="w-4 h-4" /> Top materiales comprados
+            </h2>
+            <div className="space-y-2">
+              {topMateriales.map((m, i) => (
+                <div key={m.material} className="flex items-center gap-2">
+                  <span className="badge badge-neutral badge-sm w-5 justify-center">{i + 1}</span>
+                  <span className="flex-1 text-sm font-medium truncate">{m.material}</span>
+                  <span className="font-mono text-sm text-success">{fmtEur(m.gastoEUR)}</span>
+                  <span className="font-mono text-xs text-base-content/50">{fmtNum(m.metros)} m</span>
                 </div>
               ))}
             </div>
           </div>
+        )}
+      </div>
+
+      {/* Historial de importaciones */}
+      {importaciones?.length > 0 && (
+        <div className="bg-base-200 rounded-xl p-4">
+          <h2 className="font-bold text-base mb-3">Historial de importaciones</h2>
+          <div className="overflow-x-auto">
+            <table className="table table-sm">
+              <thead>
+                <tr>
+                  <th>Contenedor</th>
+                  <th>Descripción</th>
+                  <th>Fecha</th>
+                  <th>Estado</th>
+                  <th className="text-right">Coste EUR</th>
+                  <th className="text-right">Metros</th>
+                </tr>
+              </thead>
+              <tbody>
+                {importaciones.map(imp => (
+                  <tr key={imp.id} className="hover">
+                    <td>
+                      <Link href={`/compras/contenedores/${imp.id}`} className="font-mono text-primary hover:underline text-xs">
+                        {imp.numContenedor || imp.id.slice(0, 8)}
+                      </Link>
+                    </td>
+                    <td className="text-sm max-w-[160px] truncate">{imp.descripcion || '—'}</td>
+                    <td className="text-sm">{fmtFecha(imp.creadaEn)}</td>
+                    <td>
+                      <span className={`badge badge-sm ${ESTADO_BADGE[imp.estado] || 'badge-ghost'}`}>
+                        {imp.estado}
+                      </span>
+                    </td>
+                    <td className="text-right font-mono text-sm text-success">{fmtEur(imp.costeProducto)}</td>
+                    <td className="text-right font-mono text-sm">{fmtNum(imp.totalMetros)} m</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
-      {/* Últimos pedidos */}
-      <div className="card bg-base-100 shadow border border-base-200">
-        <div className="card-body py-4">
-          <h2 className="card-title text-base flex items-center gap-2">
-            <Package className="w-5 h-5 text-secondary" />
-            Últimas importaciones
-          </h2>
-
-          {ultimosPedidos.length === 0 ? (
-            <p className="text-sm text-base-content/40 py-4">Sin importaciones registradas para este proveedor.</p>
-          ) : (
-            <div className="overflow-x-auto mt-2">
-              <table className="table table-sm w-full">
-                <thead>
-                  <tr>
-                    <th>Fecha</th>
-                    <th>Material</th>
-                    <th>Tipo</th>
-                    <th>Estado</th>
-                    <th className="text-right">Bobinas</th>
-                    <th className="text-right">Gastos</th>
-                    <th>Contenedor</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ultimosPedidos.map(p => (
-                    <tr key={p.id} className="hover">
-                      <td className="font-mono text-xs">{fmtFecha(p.fecha)}</td>
-                      <td className="font-semibold">{p.material}</td>
-                      <td>
-                        <span className="badge badge-ghost badge-sm">{p.tipo}</span>
-                      </td>
-                      <td>
-                        <span className={`badge badge-sm ${ESTADO_BADGE[p.estado] ?? 'badge-ghost'}`}>
-                          {p.estado}
-                        </span>
-                      </td>
-                      <td className="text-right font-mono">{p.numBobinas}</td>
-                      <td className="text-right font-mono">
-                        {p.gastosTotales > 0 ? `${fmt(p.gastosTotales)} €` : <span className="opacity-30">—</span>}
-                      </td>
-                      <td className="text-xs text-base-content/50 font-mono">
-                        {p.numeroContenedor ?? '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+      {totalImportaciones === 0 && (
+        <div className="alert alert-info">
+          <span>Este proveedor aún no tiene importaciones guardadas.</span>
         </div>
-      </div>
+      )}
     </div>
   );
 }
