@@ -179,6 +179,41 @@ export async function PATCH(request, { params: paramsPromise }) {
     }
 
     const updated = await db.pedido.update({ where: { id }, data: allowed });
+
+    // Al marcar como Entregado, recalcular unidadesVendidas de los productos del pedido
+    if (updates.tallerEstado === 'Entregado') {
+      try {
+        const itemsDelPedido = await db.pedidoItem.findMany({
+          where: { pedidoId: id, productoId: { not: null } },
+          select: { productoId: true },
+        });
+        const productoIds = [...new Set(itemsDelPedido.map(it => it.productoId))];
+
+        if (productoIds.length > 0) {
+          const totales = await db.pedidoItem.groupBy({
+            by: ['productoId'],
+            where: {
+              productoId: { in: productoIds },
+              pedido: { tallerEstado: 'Entregado' },
+            },
+            _sum: { quantity: true },
+          });
+
+          await db.$transaction(
+            totales.map(t =>
+              db.producto.update({
+                where: { id: t.productoId },
+                data: { unidadesVendidas: t._sum.quantity ?? 0 },
+              })
+            )
+          );
+        }
+      } catch (syncErr) {
+        // Fire-and-forget: no bloquea la respuesta si falla
+        console.error('sync unidadesVendidas error:', syncErr);
+      }
+    }
+
     revalidatePath('/pedidos');
     revalidatePath(`/pedidos/${id}`);
     return NextResponse.json({

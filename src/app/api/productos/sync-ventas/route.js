@@ -7,14 +7,14 @@ export const dynamic = 'force-dynamic';
 
 // POST /api/productos/sync-ventas
 // Recalcula unidadesVendidas para todos los productos sumando
-// cantidades de PedidoItems en pedidos no Cancelados.
+// cantidades de PedidoItems en pedidos con tallerEstado === 'Entregado'.
 export async function POST() {
   try {
     const items = await db.pedidoItem.groupBy({
       by: ['productoId'],
       where: {
         productoId: { not: null },
-        pedido: { estado: { not: 'Cancelado' } },
+        pedido: { tallerEstado: 'Entregado' },
       },
       _sum: { quantity: true },
     });
