@@ -3009,3 +3009,109 @@ export async function generarPrefacturaMultiPDF(pedidos, palets, cliente, { tota
 
     return doc.output('arraybuffer');
 }
+
+// ─── Packing List completo (documento de expedición detallado) ─────────────────
+export async function generarPackingListCompletoPDF(datos) {
+    const { remitente, destinatario, referencia, fecha, observaciones, items = [] } = datos;
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const W = 210; const PAD = 14;
+    const logoBase64 = await getLogoBase64();
+    const emisor = await getEmisorInfo();
+
+    // ── Cabecera ──────────────────────────────────────────────────────────────
+    doc.setFillColor(26, 42, 58);
+    doc.rect(0, 0, W, 32, 'F');
+
+    if (logoBase64) {
+        try { doc.addImage(`data:image/png;base64,${logoBase64}`, 'PNG', PAD, 6, 44, 20); } catch {}
+    }
+
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(18);
+    doc.text('PACKING LIST', W - PAD, 15, { align: 'right' });
+    doc.setFontSize(9); doc.setFont('helvetica', 'normal');
+    if (referencia) doc.text(`Ref: ${referencia}`, W - PAD, 22, { align: 'right' });
+    if (fecha) {
+        const fmtFecha = d => { try { return new Date(d).toLocaleDateString('es-ES', { day:'2-digit', month:'2-digit', year:'numeric' }); } catch { return d; } };
+        doc.text(`Fecha: ${fmtFecha(fecha)}`, W - PAD, 28, { align: 'right' });
+    }
+
+    // ── Remitente / Destinatario ──────────────────────────────────────────────
+    let y = 40;
+    const colW = (W - PAD * 2 - 6) / 2;
+
+    const drawAddressBox = (data, label, x) => {
+        doc.setFillColor(245, 246, 248);
+        doc.rect(x, y, colW, 36, 'F');
+        doc.setDrawColor(210, 215, 220);
+        doc.rect(x, y, colW, 36);
+        doc.setTextColor(100, 110, 120);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(7);
+        doc.text(label, x + 4, y + 6);
+        doc.setTextColor(20, 20, 20);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
+        doc.text(data.nombre || '—', x + 4, y + 13);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+        let lineY = y + 19;
+        if (data.direccion) { doc.text(data.direccion, x + 4, lineY); lineY += 5; }
+        const cpCiudad = [data.cp, data.ciudad].filter(Boolean).join(' ');
+        if (cpCiudad) { doc.text(cpCiudad, x + 4, lineY); lineY += 5; }
+        if (data.nif) { doc.setTextColor(100, 110, 120); doc.text(`NIF: ${data.nif}`, x + 4, lineY); }
+    };
+
+    const remData = { ...(remitente || {}), nombre: remitente?.nombre || emisor.nombre || '' };
+    drawAddressBox(remData, 'REMITENTE', PAD);
+    drawAddressBox(destinatario || {}, 'DESTINATARIO', PAD + colW + 6);
+
+    y += 42;
+
+    // ── Tabla de ítems ────────────────────────────────────────────────────────
+    const rows = items.map(it => [
+        it.pale != null ? String(it.pale) : '—',
+        it.referencia || '—',
+        it.descripcion || '—',
+        it.cantidad != null ? String(it.cantidad) : '—',
+        it.pesoUnitario != null ? `${fmtN(it.pesoUnitario, 3)} kg` : '—',
+        it.pesoTotal != null ? `${fmtN(it.pesoTotal, 3)} kg` : '—',
+    ]);
+
+    const totalUds = items.reduce((s, it) => s + (Number(it.cantidad) || 0), 0);
+    const totalKg  = items.reduce((s, it) => s + (Number(it.pesoTotal) || 0), 0);
+
+    autoTable(doc, {
+        head: [['PALÉ', 'REFERENCIA', 'DESCRIPCIÓN', 'CANTIDAD', 'PESO/UD', 'PESO TOTAL']],
+        body: rows,
+        foot: rows.length > 0 ? [['', '', 'TOTALES', String(totalUds), '', `${fmtN(totalKg, 3)} kg`]] : undefined,
+        startY: y,
+        theme: 'grid',
+        styles: { fontSize: 8, cellPadding: 3, textColor: [20, 20, 20] },
+        headStyles: { fillColor: [26, 42, 58], textColor: [255,255,255], fontSize: 7, fontStyle: 'bold', halign: 'center' },
+        footStyles: { fillColor: [240, 242, 245], textColor: [20,20,20], fontSize: 8, fontStyle: 'bold' },
+        columnStyles: {
+            0: { cellWidth: 14, halign: 'center' },
+            1: { cellWidth: 32 },
+            2: { cellWidth: 'auto' },
+            3: { cellWidth: 20, halign: 'center' },
+            4: { cellWidth: 24, halign: 'right' },
+            5: { cellWidth: 26, halign: 'right' },
+        },
+        margin: { left: PAD, right: PAD },
+        rowPageBreak: 'avoid',
+    });
+
+    // ── Observaciones ─────────────────────────────────────────────────────────
+    if (observaciones) {
+        const finalY = doc.lastAutoTable?.finalY || y + 20;
+        doc.setFontSize(8); doc.setFont('helvetica', 'bold'); doc.setTextColor(80, 80, 80);
+        doc.text('Observaciones:', PAD, finalY + 8);
+        doc.setFont('helvetica', 'normal'); doc.setTextColor(40, 40, 40);
+        doc.text(observaciones, PAD, finalY + 14, { maxWidth: W - PAD * 2 });
+    }
+
+    // ── Pie ───────────────────────────────────────────────────────────────────
+    doc.setFontSize(7); doc.setFont('helvetica', 'italic'); doc.setTextColor(160, 160, 160);
+    doc.text('Documento de expedición — no tiene valor fiscal', PAD, 290);
+    doc.text(`${totalUds} ud · ${fmtN(totalKg, 3)} kg`, W - PAD, 290, { align: 'right' });
+
+    return doc.output('arraybuffer');
+}

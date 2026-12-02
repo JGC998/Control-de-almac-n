@@ -1,5 +1,5 @@
 import HubPage from '@/componentes/layout/HubPage';
-import { DollarSign, FileText, Package, FilePlus, PackagePlus, FileCheck, Layers, Ruler, Zap, Receipt, Truck } from 'lucide-react';
+import { DollarSign, FileText, Package, FilePlus, PackagePlus, FileCheck, Layers, Ruler, Zap, Receipt, Truck, ClipboardList } from 'lucide-react';
 
 export const metadata = { title: 'Ventas — CRM Taller' };
 
@@ -72,6 +72,13 @@ export default function VentasHub() {
               titulo: 'Carta de porte',
               descripcion: 'Genera el albarán de expedición para agencia de transporte o reparto propio. Carga los datos directamente desde un pedido.',
               accion: 'Crear carta de porte',
+            },
+            {
+              href: '/ventas/packing-list',
+              icon: ClipboardList,
+              titulo: 'Packing list',
+              descripcion: 'Lista detallada del contenido del envío: referencia, descripción, cantidad y peso por ítem y palé.',
+              accion: 'Crear packing list',
             },
           ]
         },

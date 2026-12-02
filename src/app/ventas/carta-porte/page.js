@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import useSWR from 'swr';
 import { FileText, Plus, Trash2, Download, Package, Truck, ChevronDown, ChevronUp, ArrowLeft, RefreshCw } from 'lucide-react';
@@ -13,7 +13,7 @@ const emptyDestinatario = { nombre: '', direccion: '', cp: '', ciudad: '', telef
 const emptyMercancia = { descripcion: '', numPales: 1, numBultos: '', pesoBruto: '', valorDeclarado: '' };
 const emptyPaleItem = { referencia: '', descripcion: '', numRollos: '', metros: '', peso: '' };
 
-export default function CartaPorteVentasPage() {
+function CartaPorteVentasPage() {
   const searchParams = useSearchParams();
   const pedidoIdParam = searchParams.get('pedidoId');
 
@@ -482,5 +482,13 @@ export default function CartaPorteVentasPage() {
         </button>
       </div>
     </div>
+  );
+}
+
+export default function CartaPorteVentasPageWrapper() {
+  return (
+    <Suspense fallback={<div className="flex justify-center items-center min-h-screen"><span className="loading loading-spinner loading-lg" /></div>}>
+      <CartaPorteVentasPage />
+    </Suspense>
   );
 }

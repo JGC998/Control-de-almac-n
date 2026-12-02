@@ -289,6 +289,9 @@ export default function PedidoDetalle() {
         <Link href={`/ventas/carta-porte?pedidoId=${id}`} className="btn btn-outline btn-warning gap-1">
           <Truck className="w-4 h-4" /> Carta de porte
         </Link>
+        <Link href={`/ventas/packing-list?pedidoId=${id}`} className="btn btn-outline btn-secondary gap-1">
+          <ClipboardList className="w-4 h-4" /> Packing list
+        </Link>
         <button onClick={openEditModal} className="btn btn-outline btn-primary">
           <Edit className="w-4 h-4" /> Editar Pedido
         </button>
