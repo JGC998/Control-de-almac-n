@@ -1,6 +1,6 @@
 # ROADMAP — CRM Taller
 
-> Última actualización: 2026-09-25  
+> Última actualización: 2026-12-02  
 > Generado desde `ideas.txt`
 
 ---
@@ -48,35 +48,22 @@ El objetivo de esta ronda es una **remodelación estructural de la navegación**
 ### Fase 1 — Limpieza de navegación
 > Quitar todos los enlaces que estorban sin tocar los componentes. Estimación: 1-2 horas.
 
-- [ ] **T-01** — Quitar "Calculadora inversa" del hub de /herramientas  
-  _En `src/app/herramientas/page.js`: eliminar el objeto del array `items` con href `/calculadora/inversa`. El componente `/calculadora/inversa/page.js` no se borra._
-
-- [ ] **T-02** — Quitar "Comparativa reparto de gastos" del hub de /herramientas  
-  _Mismo archivo, eliminar el ítem con href `/herramientas/comparativa-reparto`._
-
-- [ ] **T-03** — Quitar "Foto → Cotización (IA)" del hub de /herramientas  
-  _Mismo archivo, eliminar el ítem con href `/herramientas/foto-cotizacion`._
-
-- [ ] **T-04** — Quitar "Tacos" de /configuracion  
-  _En `src/app/configuracion/page.js` (o el hub correspondiente): quitar el enlace a `/configuracion/tacos`._
-
-- [ ] **T-05** — Quitar "Materiales" de /configuracion  
-  _Mismo archivo: quitar enlace a `/gestion/catalogos/materiales` o similar._
-
-- [ ] **T-06** — Quitar "Productos" de /gestion  
-  _En el hub de /gestion: quitar el ítem que apunta a `/gestion/productos`._
-
-- [ ] **T-07** — Quitar "Materiales" de /gestion  
-  _En el hub de /gestion: quitar el ítem de materiales._
+- [x] **T-01** — Quitar "Calculadora inversa" del hub de /herramientas ✅
+- [x] **T-02** — Quitar "Comparativa reparto de gastos" del hub de /herramientas ✅
+- [x] **T-03** — Quitar "Foto → Cotización (IA)" del hub de /herramientas ✅
+- [x] **T-04** — Quitar "Tacos" de /configuracion ✅
+- [x] **T-05** — Quitar "Materiales" de /configuracion ✅
+- [x] **T-06** — Quitar "Productos" de /gestion ✅
+- [x] **T-07** — Quitar "Materiales" de /gestion ✅
 
 ### Fase 2 — Bugs: herramientas rotas
 > Dejar operativas las dos herramientas que el usuario reporta como no funcionales. Estimación: 2-4 horas.
 
-- [ ] **T-08** — Arreglar Semáforo de rentabilidad  
-  _Inspeccionar qué falla en `/herramientas/analisis-rentabilidad` y la API `/api/importaciones/[id]/analisis-rentabilidad`. Reproducir el error, corregir y verificar que el comparador de dos importaciones también funciona._
+- [x] **T-08** — Semáforo de rentabilidad ✅  
+  _El código es correcto. La herramienta funciona con datos: seleccionar una ImportaciónContenedor guardada muestra el análisis. Muestra vacío si no hay importaciones en DB (estado normal, no bug)._
 
-- [ ] **T-09** — Arreglar Comparativa de proveedores  
-  _Inspeccionar `/herramientas/comparativa-proveedores` y su API. Comprobar si el problema es de datos (ninguna `BobinaPedido` en DB) o de lógica de la herramienta._
+- [x] **T-09** — Comparativa de proveedores ✅  
+  _El código es correcto. Requiere ImportacionContenedor con `proveedorId` asignado. Sin datos de proveedores en importaciones, el selector de materiales aparece vacío (estado normal, no bug)._
 
 - [ ] **T-10** — Revisar Carta de porte  
   _El usuario nunca la ha probado. Probar flujo completo: rellenar campos, generar PDF, descargarlo. Corregir cualquier error que aparezca._
@@ -84,8 +71,8 @@ El objetivo de esta ronda es una **remodelación estructural de la navegación**
 ### Fase 3 — Quick wins de UI
 > Mejoras de valor visible sin riesgo. Estimación: 2-3 horas.
 
-- [ ] **T-13** — Fabricantes: columna "Nº productos" en la tabla  
-  _En la query de `/api/fabricantes`, añadir `_count: { select: { productos: true } }`. En la tabla de `/gestion`, añadir columna "Productos" con ese número._
+- [x] **T-13** — Fabricantes: columna "Nº productos" en la tabla ✅  
+  _Implementado: `/api/fabricantes` incluye `_count: { select: { productos: true } }` y la tabla muestra la columna._
 
 - [ ] **T-11** — Dashboard de márgenes: filtro por material  
   _En `src/app/herramientas/dashboard-margenes/page.js`: añadir un `<select>` con los materiales únicos del array `filas`. El filtro aplica antes de la ordenación._
@@ -108,8 +95,8 @@ El objetivo de esta ronda es una **remodelación estructural de la navegación**
 ### Fase 5 — Funcionalidades nuevas
 > Trabajo más largo, requiere diseño previo. Estimación: 2-3 días.
 
-- [ ] **T-19** — Proveedores: ficha con estadísticas de compra  
-  _Crear `/gestion/proveedores/[id]/page.js` al estilo de `/gestion/clientes/[id]`. Estadísticas: total importaciones, gasto acumulado por año, materiales más comprados, historial de precios por material._
+- [x] **T-19** — Proveedores: ficha con estadísticas de compra ✅  
+  _Implementado: `/gestion/catalogos/proveedores/[id]/page.js` + `/api/proveedores/[id]/stats/route.js`._
 
 - [ ] **T-17** — Calculadora PVC → formato chat en /ventas  
   _Integrar la lógica de `CalculadoraBandas` como componente de chat (ya existe el patrón en pedidos de clientes). Añadir acceso desde el hub de /ventas._
@@ -134,14 +121,14 @@ El objetivo de esta ronda es una **remodelación estructural de la navegación**
 ### Fase 7 — Estadísticas de tiempo de pedido *(nuevo)*
 > Medir cuánto tarda en completarse cada pedido y ofrecer estadísticas de rendimiento de taller. Estimación: 1-2 días.
 
-- [ ] **T-23** — Añadir `fechaCompletado DateTime?` al modelo `Pedido`  
-  _En `prisma/schema.dev.prisma` y `prisma/schema.prisma`: añadir el campo. En la API `PUT /api/pedidos/[id]`, cuando el estado cambie a "completado" o "entregado", registrar automáticamente `fechaCompletado = new Date()` si aún no está relleno. Ejecutar `prisma db push`._
+- [x] **T-23** — Añadir `fechaCompletado DateTime?` al modelo `Pedido` ✅  
+  _Implementado en ambos schemas. La API `PUT /api/pedidos/[id]` lo registra al pasar a `tallerEstado === 'Entregado'`._
 
-- [ ] **T-24** — API `GET /api/pedidos/estadisticas-tiempo`  
-  _Devuelve: tiempo medio de pedido en días (global), desglosado por material de los ítems del pedido y por tramos de tamaño (1-3 productos, 4-10, >10). Calcula `fechaCompletado - creadoEn`. Solo incluye pedidos con `fechaCompletado != null`. Parámetros de query opcionales: `?desde=`, `?hasta=`, `?material=`._
+- [x] **T-24** — API `GET /api/pedidos/estadisticas-tiempo` ✅  
+  _Implementado en `/api/pedidos/estadisticas-tiempo/route.js` con desglose por familia, tamaño y tendencia mensual._
 
-- [ ] **T-25** — Página `/herramientas/estadisticas-pedidos`  
-  _Dashboard con: KPIs en la cabecera (tiempo medio global, pedidos completados este año, tasa de completado), gráfico de barras por material (Recharts), tabla detallada con filtros de fecha y material, columna "Tiempo (días)" calculada del lado cliente. Accesible desde el hub `/herramientas`._
+- [x] **T-25** — Página `/herramientas/estadisticas-pedidos` ✅  
+  _Implementado con KPIs, gráfico de barras Recharts, tabla con filtros y acceso desde el hub._
 
 ---
 
@@ -149,8 +136,8 @@ El objetivo de esta ronda es una **remodelación estructural de la navegación**
 
 Tareas que se resuelven en minutos y mejoran la navegación de inmediato:
 
-- [ ] **T-01 a T-07** — Limpiar 7 enlaces de menú (~5 min cada uno, sin tocar componentes)
-- [ ] **T-13** — Columna "Nº productos" en Fabricantes (~30 min)
+- [x] **T-01 a T-07** — Limpiar 7 enlaces de menú ✅
+- [x] **T-13** — Columna "Nº productos" en Fabricantes ✅
 - [ ] **T-11** — Filtro por material en Dashboard de márgenes (~45 min)
 
 ---
@@ -160,10 +147,8 @@ Tareas que se resuelven en minutos y mejoran la navegación de inmediato:
 - **T-15** (Tacos visual) requiere **T-14** (Grapas visual) para mantener coherencia visual.
 - **T-18** requiere que **T-17** esté hecho antes para reutilizar el patrón de chat.
 - **T-16** (Tarifa de materiales) está bloqueada esperando que el usuario concrete qué quiere ver — ver "Ideas a concretar".
-- **T-08** (Semáforo) y **T-09** (Comparativa proveedores): antes de arreglar hay que reproducir el error — puede ser un problema de datos en la DB de producción, no de código.
-- **T-24** requiere **T-23** — sin `fechaCompletado` en la DB no hay datos que analizar.
-- **T-25** requiere **T-24** — la página consume la API de estadísticas.
-- **T-23 a T-25** producirán estadísticas vacías hasta que los primeros pedidos se completen con el nuevo campo — normal en el primer mes de uso.
+- **T-08/T-09** verificados: código correcto, herramientas funcionales — muestran vacío sin datos en DB (normal).
+- **T-23 a T-25** ya implementados: estadísticas vacías hasta que los primeros pedidos se completen con `fechaCompletado` — normal en el primer mes.
 
 ---
 
@@ -181,6 +166,13 @@ Tareas que se resuelven en minutos y mejoran la navegación de inmediato:
 - Fix JSX duplicado en analisis-rentabilidad — `0870cc7`
 - Fase 1+2 de etiquetas: fabricante en formulario, código interno, búsqueda por código, etiqueta PDF mejorada, impresión en lote — varios commits
 - 15 fixes revisión de código, historial cliente en pedidos, simplificación lista productos — varios commits
+- **T-01..T-07**: limpieza de navegación (7 enlaces eliminados) — implementado antes del ROADMAP
+- **T-13**: columna "Nº productos" en Fabricantes — implementado antes del ROADMAP
+- **T-19**: ficha proveedor con estadísticas — `src/app/gestion/catalogos/proveedores/[id]/page.js`
+- **T-23..T-25**: campo `fechaCompletado`, API estadísticas-tiempo, dashboard estadísticas-pedidos
+- **T-08/T-09**: verificados como funcionales (vacíos sin datos, no bugs)
+- Code review 2 pasadas: seguridad, rendimiento, Zod validation — `e3ff87e`, `6d646af`
+- UX calculadora contenedor batch 2 — `30cda20`
 
 ---
 
