@@ -134,8 +134,8 @@ function PackingListPage() {
             <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
               <div className="form-control">
                 <label className="label py-0.5"><span className="label-text text-xs">Nº Palé</span></label>
-                <input type="number" className="input input-bordered input-sm" placeholder="1" min="1"
-                  value={inPale} onChange={e => setInPale(e.target.value)} />
+                <input type="number" className="input input-bordered input-sm" placeholder="1" min="1" step="1"
+                  value={inPale} onChange={e => setInPale(String(parseInt(e.target.value, 10) || 1))} />
               </div>
               <div className="form-control col-span-2 md:col-span-1">
                 <label className="label py-0.5"><span className="label-text text-xs">Pedido</span></label>

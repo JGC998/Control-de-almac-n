@@ -3056,7 +3056,22 @@ export async function generarPackingListMultiPalesPDF(palesData) {
         // Filas
         doc.setFontSize(fontSize);
         doc.setFont('helvetica', 'normal');
+        const H = 210; // altura imprimible landscape A4 (297×210mm)
         items.forEach((item, idx) => {
+            if (y > H - 10) {
+                doc.addPage();
+                // Cabecera de continuación
+                doc.setFillColor(30, 41, 59);
+                doc.rect(0, 0, W, 20, 'F');
+                doc.setTextColor(255, 255, 255);
+                doc.setFontSize(14);
+                doc.setFont('helvetica', 'bold');
+                doc.text(`PALÉ ${index + 1} / ${totalPales} (cont.)`, PAD, 14);
+                doc.setTextColor(0);
+                doc.setFontSize(fontSize);
+                doc.setFont('helvetica', 'normal');
+                y = 30;
+            }
             if (idx % 2 === 0) {
                 doc.setFillColor(245, 247, 250);
                 doc.rect(PAD, y - fontSize * 0.8, W - PAD * 2, fontSize * 1.2, 'F');

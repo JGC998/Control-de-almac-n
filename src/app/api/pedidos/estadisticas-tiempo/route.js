@@ -16,7 +16,7 @@ export async function GET(request) {
         fechaCompletado: {
           not: null,
           ...(desde ? { gte: new Date(desde) } : {}),
-          ...(hasta ? { lte: new Date(hasta) } : {}),
+          ...(hasta ? { lte: new Date(hasta + 'T23:59:59.999') } : {}),
         },
       } : {}),
     };

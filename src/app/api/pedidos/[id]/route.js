@@ -167,10 +167,16 @@ export async function PATCH(request, { params: paramsPromise }) {
     if (typeof updates.sinFacturacion === 'boolean') allowed.sinFacturacion = updates.sinFacturacion;
     const ESTADOS_PEDIDO = ['Pendiente', 'Terminado', 'Facturado', 'Cancelado'];
     if (updates.estado && ESTADOS_PEDIDO.includes(updates.estado)) allowed.estado = updates.estado;
-    if (updates.tallerEstado && TALLER_ESTADOS.includes(updates.tallerEstado)) {
+    const cambioTallerEstado = updates.tallerEstado && TALLER_ESTADOS.includes(updates.tallerEstado);
+    let estadoPrevio = null;
+
+    if (cambioTallerEstado) {
       allowed.tallerEstado = updates.tallerEstado;
       if (updates.tallerEstado === 'Entregado') {
         allowed.fechaCompletado = new Date();
+      } else {
+        // Al salir de Entregado, limpiar fechaCompletado para no contaminar estadísticas
+        allowed.fechaCompletado = null;
       }
     }
 
@@ -178,10 +184,19 @@ export async function PATCH(request, { params: paramsPromise }) {
       return NextResponse.json({ message: 'Sin campos válidos' }, { status: 400 });
     }
 
+    // Leer estado previo antes del update para saber si hay que recalcular unidades
+    if (cambioTallerEstado) {
+      const pedidoActual = await db.pedido.findUnique({ where: { id }, select: { tallerEstado: true } });
+      estadoPrevio = pedidoActual?.tallerEstado;
+    }
+
     const updated = await db.pedido.update({ where: { id }, data: allowed });
 
-    // Al marcar como Entregado, recalcular unidadesVendidas de los productos del pedido
-    if (updates.tallerEstado === 'Entregado') {
+    // Recalcular unidadesVendidas si el pedido entra o sale del estado Entregado
+    const afectaUnidades = cambioTallerEstado && (
+      updates.tallerEstado === 'Entregado' || estadoPrevio === 'Entregado'
+    );
+    if (afectaUnidades) {
       try {
         const itemsDelPedido = await db.pedidoItem.findMany({
           where: { pedidoId: id, productoId: { not: null } },
@@ -199,17 +214,18 @@ export async function PATCH(request, { params: paramsPromise }) {
             _sum: { quantity: true },
           });
 
+          const totalesMap = Object.fromEntries(totales.map(t => [t.productoId, t._sum.quantity ?? 0]));
+
           await db.$transaction(
-            totales.map(t =>
+            productoIds.map(pid =>
               db.producto.update({
-                where: { id: t.productoId },
-                data: { unidadesVendidas: t._sum.quantity ?? 0 },
+                where: { id: pid },
+                data: { unidadesVendidas: totalesMap[pid] ?? 0 },
               })
             )
           );
         }
       } catch (syncErr) {
-        // Fire-and-forget: no bloquea la respuesta si falla
         console.error('sync unidadesVendidas error:', syncErr);
       }
     }
