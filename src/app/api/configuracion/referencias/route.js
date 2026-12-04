@@ -7,6 +7,7 @@ const refSchema = z.object({
   referencia: z.string().min(1, 'Nombre requerido').max(200),
   ancho: z.coerce.number().positive().optional().nullable(),
   lonas: z.coerce.number().positive().optional().nullable(),
+  espesoreGoma: z.coerce.number().positive().optional().nullable(),
   pesoPorMetroLineal: z.coerce.number().positive().optional().nullable(),
 });
 
@@ -18,17 +19,22 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const q = searchParams.get('q')?.trim() || '';
 
-    const where = q
-      ? {
-          OR: [
-            { referencia: { contains: q } },
-            { nombre: { contains: q } },
-          ],
-        }
-      : undefined;
+    const espesorParam = searchParams.get('espesor');
+    const espesorFilter = espesorParam ? parseFloat(espesorParam) : null;
+
+    const where = {};
+    if (q) {
+      where.OR = [
+        { referencia: { contains: q } },
+        { nombre: { contains: q } },
+      ];
+    }
+    if (espesorFilter !== null && !isNaN(espesorFilter)) {
+      where.espesoreGoma = espesorFilter;
+    }
 
     const referencias = await db.referenciaBobina.findMany({
-      where,
+      where: Object.keys(where).length ? where : undefined,
       orderBy: { referencia: 'asc' },
       take: 2000,
     });
@@ -47,6 +53,7 @@ export async function POST(request) {
       referencia: refValue,
       ancho: data.ancho,
       lonas: data.lonas,
+      espesoreGoma: data.espesoreGoma,
       pesoPorMetroLineal: data.pesoPorMetroLineal,
     });
     if (!parsed.success) {
@@ -58,6 +65,7 @@ export async function POST(request) {
         referencia: parsed.data.referencia,
         ancho: parsed.data.ancho ?? null,
         lonas: parsed.data.lonas ?? null,
+        espesoreGoma: parsed.data.espesoreGoma ?? null,
         pesoPorMetroLineal: parsed.data.pesoPorMetroLineal ?? null,
       },
     });
@@ -92,6 +100,7 @@ export async function PUT(request) {
         referencia: data.referencia,
         ancho: data.ancho ?? null,
         lonas: data.lonas ?? null,
+        espesoreGoma: data.espesoreGoma ?? null,
         pesoPorMetroLineal: data.pesoPorMetroLineal ?? null,
       },
     });

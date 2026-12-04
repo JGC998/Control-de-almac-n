@@ -8,6 +8,7 @@ const columnas = [
   { clave: 'referencia', etiqueta: 'Referencia', render: (f) => f.nombre || f.referencia || '—' },
   { clave: 'ancho',              etiqueta: 'Ancho (mm)' },
   { clave: 'lonas',              etiqueta: 'Lonas' },
+  { clave: 'espesoreGoma',       etiqueta: 'Espesor (mm)', render: (f) => f.espesoreGoma != null ? `${f.espesoreGoma} mm` : '—' },
   { clave: 'pesoPorMetroLineal', etiqueta: 'Peso (kg/m)' },
 ];
 
@@ -15,6 +16,7 @@ const campos = [
   { clave: 'referencia',         etiqueta: 'Referencia / Código', requerido: true, placeholder: 'Ej: EP315/3' },
   { clave: 'ancho',              etiqueta: 'Ancho (mm)',          tipo: 'numero', requerido: true, placeholder: 'Ej: 1000', min: 1, step: '1' },
   { clave: 'lonas',              etiqueta: 'Nº de lonas',         tipo: 'numero', requerido: false, placeholder: 'Ej: 3', min: 1, step: '1' },
+  { clave: 'espesoreGoma',       etiqueta: 'Espesor total (mm)',  tipo: 'numero', requerido: false, placeholder: 'Ej: 10', min: 0, step: '0.5' },
   { clave: 'pesoPorMetroLineal', etiqueta: 'Peso (kg/m lineal)',  tipo: 'numero', requerido: false, placeholder: 'Ej: 4.2', min: 0, step: '0.001' },
 ];
 
@@ -23,6 +25,7 @@ const transformarParaEditar = (entidad) => ({
   referencia:        entidad.referencia || entidad.nombre || '',
   ancho:             entidad.ancho             ?? '',
   lonas:             entidad.lonas             ?? '',
+  espesoreGoma:      entidad.espesoreGoma      ?? '',
   pesoPorMetroLineal: entidad.pesoPorMetroLineal ?? '',
 });
 

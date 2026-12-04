@@ -458,28 +458,39 @@ export default function PedidoProveedorForm({ tipo, initialData = null }) {
       </form>
 
       {/* MODALS */}
-      <ModalBusqueda
-        abierto={refSearchModalOpen}
-        alCerrar={() => setRefSearchModalOpen(false)}
-        alSeleccionar={handleSelectReferencia}
-        alCrearNuevo={handleCreateNewReferencia}
-        items={referencias || []}
-        camposBusqueda={['referencia', 'ancho']}
-        titulo={`Buscar Referencia${formData.material ? ` — ${formData.material}` : ''}`}
-        placeholder="Referencia, ancho..."
-        textoCrear="Crear Nueva Referencia"
-        busquedaInicial={formData.bobinas[activeRowIndex]?.referenciaNombre || ''}
-        renderItem={(ref) => (
-          <div className="flex-1">
-            <div className="font-bold">{ref.referencia}</div>
-            <div className="flex gap-3 text-sm opacity-70">
-              {ref.ancho && <span>{ref.ancho} mm</span>}
-              {ref.lonas && <span>{ref.lonas} lonas</span>}
-              {ref.pesoPorMetroLineal && <span>{ref.pesoPorMetroLineal} kg/m</span>}
-            </div>
-          </div>
-        )}
-      />
+      {(() => {
+        const activeBobina = activeRowIndex !== null ? formData.bobinas[activeRowIndex] : null;
+        const espesorActivo = activeBobina?.espesor ? parseFloat(activeBobina.espesor) : null;
+        const refsParaModal = (referencias || []).filter(r =>
+          espesorActivo === null || r.espesoreGoma === null || r.espesoreGoma === undefined || r.espesoreGoma === espesorActivo
+        );
+        const hayFiltroEspesor = espesorActivo !== null && (referencias || []).some(r => r.espesoreGoma != null);
+        return (
+          <ModalBusqueda
+            abierto={refSearchModalOpen}
+            alCerrar={() => setRefSearchModalOpen(false)}
+            alSeleccionar={handleSelectReferencia}
+            alCrearNuevo={handleCreateNewReferencia}
+            items={refsParaModal}
+            camposBusqueda={['referencia', 'ancho']}
+            titulo={`Buscar Referencia${formData.material ? ` — ${formData.material}` : ''}${hayFiltroEspesor ? ` · ${espesorActivo} mm` : ''}`}
+            placeholder="Referencia, ancho..."
+            textoCrear="Crear Nueva Referencia"
+            busquedaInicial={activeBobina?.referenciaNombre || ''}
+            renderItem={(ref) => (
+              <div className="flex-1">
+                <div className="font-bold">{ref.referencia}</div>
+                <div className="flex gap-3 text-sm opacity-70">
+                  {ref.espesoreGoma && <span className="font-semibold text-primary">{ref.espesoreGoma} mm esp.</span>}
+                  {ref.ancho && <span>{ref.ancho} mm ancho</span>}
+                  {ref.lonas && <span>{ref.lonas} lonas</span>}
+                  {ref.pesoPorMetroLineal && <span>{ref.pesoPorMetroLineal} kg/m</span>}
+                </div>
+              </div>
+            )}
+          />
+        );
+      })()}
 
       <ModalBusqueda
         abierto={provSearchModalOpen}
