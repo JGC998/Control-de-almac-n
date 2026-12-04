@@ -1,7 +1,7 @@
 "use client";
 import React, { useState } from 'react';
 import useSWR from 'swr';
-import { Calculator, DollarSign, ArrowDown, Info } from 'lucide-react';
+import { Calculator, DollarSign, Info } from 'lucide-react';
 
 
 export default function CalculadoraInversa() {
@@ -25,7 +25,7 @@ export default function CalculadoraInversa() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     targetPrice: parseFloat(targetPrice),
-                    quantity: parseInt(quantity),
+                    quantity: parseInt(quantity, 10),
                     marginId: selectedMarginId
                 })
             });
@@ -39,13 +39,13 @@ export default function CalculadoraInversa() {
             }
         } catch (err) {
             setError('Error de conexión');
-            console.error(err);
+            console.error('[CalculadoraInversa]', err?.message ?? 'Error desconocido');
         } finally {
             setLoading(false);
         }
     };
 
-    const isValid = targetPrice && quantity && parseFloat(targetPrice) > 0 && parseInt(quantity) > 0 && selectedMarginId;
+    const isValid = targetPrice && quantity && parseFloat(targetPrice) > 0 && parseInt(quantity, 10) > 0 && selectedMarginId;
 
     return (
         <div className="card bg-base-100 shadow-xl max-w-2xl mx-auto">
@@ -107,6 +107,9 @@ export default function CalculadoraInversa() {
                         disabled={margenesLoading}
                     >
                         <option value="">Selecciona una regla...</option>
+                        {(!margenes || margenes.length === 0) && !margenesLoading && (
+                            <option disabled>— Sin reglas de margen configuradas —</option>
+                        )}
                         {margenes?.map(m => (
                             <option key={m.id} value={m.id}>
                                 {m.descripcion} (x{m.multiplicador}{m.gastoFijo > 0 ? ` + ${m.gastoFijo}€ fijos` : ''})
@@ -137,7 +140,7 @@ export default function CalculadoraInversa() {
                         <div className="text-center mb-6">
                             <div className="text-sm font-medium text-gray-500 mb-1">COSTE MÁXIMO UNITARIO PERMITIDO</div>
                             <div className="text-4xl font-black text-success tracking-tight">
-                                {resultado.maxCost.toFixed(2)} €
+                                {resultado.maxCost.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €
                             </div>
                         </div>
 
@@ -146,7 +149,7 @@ export default function CalculadoraInversa() {
                         <div className="space-y-3 text-sm">
                             <div className="flex justify-between">
                                 <span className="text-gray-500">Precio Venta Objetivo:</span>
-                                <span className="font-semibold">{parseFloat(targetPrice).toFixed(2)} €</span>
+                                <span className="font-semibold">{parseFloat(targetPrice).toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</span>
                             </div>
                             <div className="flex justify-between">
                                 <span className="text-gray-500">Margen ({resultado.breakdown.marginName}):</span>
@@ -157,7 +160,7 @@ export default function CalculadoraInversa() {
                                     <span className="flex items-center gap-1">
                                         Gastos Fijos Unitarios:
                                     </span>
-                                    <span className="font-semibold">- {resultado.breakdown.fixedCostPerUnit.toFixed(4)} €</span>
+                                    <span className="font-semibold">- {resultado.breakdown.fixedCostPerUnit.toLocaleString('es-ES', {minimumFractionDigits: 4, maximumFractionDigits: 4})} €</span>
                                 </div>
                             )}
 

@@ -4,13 +4,14 @@ import { useParams, useRouter, notFound } from 'next/navigation';
 import useSWR, { mutate } from 'swr';
 import Link from 'next/link';
 import { ArrowLeft, Edit, Trash2, Download, DollarSign, FileText } from 'lucide-react';
-import EmailButton from '@/componentes/presupuestos/EmailButton';
+import { useConfirmacion } from '@/componentes/ui/ModalConfirmacion';
 
 
 
 // Componente para manejar el desglose del total y los cálculos por item.
 const PresupuestoTotalsAndItems = ({ quote, margenes, config }) => {
-  const ivaRate = config?.iva_rate || 0.21;
+  const rawIvaRate = config?.iva_rate != null ? parseFloat(config.iva_rate) : 0.21;
+  const ivaRate = rawIvaRate > 1 ? rawIvaRate / 100 : rawIvaRate;
   const marginRule = margenes?.find(m => m.id === quote.marginId);
 
   // 1. Calcular el Costo Base Total de todos los ítems.
@@ -30,16 +31,16 @@ const PresupuestoTotalsAndItems = ({ quote, margenes, config }) => {
   const totalFinal = subtotalVentaFinal + taxFinal;
 
   // --- CÁLCULO DEL PRECIO UNITARIO DE VENTA POR ITEM ---
+  // Hoistamos totalQuantity fuera del map para evitar O(N²) (reduce por cada item)
+  const totalQuantity = (quote.items || []).reduce((sum, i) => sum + (i.quantity || 0), 0);
+  const gastoFijoUnitarioProrrateado = totalQuantity > 0 ? (gastoFijoTotal / totalQuantity) : 0;
+
   const calculatedItems = (quote.items || []).map(item => {
     const costoUnitario = item.unitPrice || 0;
     const cantidad = item.quantity || 1;
 
     // 3a. Calcular la parte del margen sobre el costo unitario
     const margenUnitario = (costoUnitario * (multiplicador - 1));
-
-    // 3b. Prorratear el Gasto Fijo total entre TODAS las unidades del pedido
-    const totalQuantity = (quote.items || []).reduce((sum, i) => sum + (i.quantity || 0), 0);
-    const gastoFijoUnitarioProrrateado = totalQuantity > 0 ? (gastoFijoTotal / totalQuantity) : 0;
 
     // 3c. Precio Unitario de Venta
     const precioUnitarioVenta = costoUnitario + margenUnitario + gastoFijoUnitarioProrrateado;
@@ -73,21 +74,38 @@ const PresupuestoTotalsAndItems = ({ quote, margenes, config }) => {
             </tr>
           </thead>
           <tbody>
-            {calculatedItems.map((item, index) => (
+            {calculatedItems.map((item, index) => {
+              let detDims = null;
+              if (item.detallesTecnicos) {
+                try {
+                  const det = JSON.parse(item.detallesTecnicos);
+                  const parts = [];
+                  if (det.material) parts.push(det.material);
+                  if (det.dimensiones?.espesor != null) parts.push(`${det.dimensiones.espesor}mm`);
+                  if (det.dimensiones?.ancho != null) parts.push(`${det.dimensiones.ancho}mm ancho`);
+                  if (det.dimensiones?.largo != null) parts.push(`${det.dimensiones.largo}mm largo`);
+                  if (det.lonas) parts.push(`${det.lonas} lonas`);
+                  if (det.acabado) parts.push(det.acabado);
+                  if (parts.length > 0) detDims = parts.join(' · ');
+                } catch { /* ignore */ }
+              }
+              return (
               <tr key={index}>
                 <td className="font-medium">
                   {item.descripcion}
                   {item.producto && <div className="text-xs opacity-50">{item.producto.nombre}</div>}
+                  {detDims && <div className="text-xs text-base-content/50 mt-0.5">{detDims}</div>}
                 </td>
                 <td className="text-center">{item.quantity}</td>
                 {/* MOSTRANDO COSTO (Sin Margen) */}
-                <td className="text-right">{item.costoUnitario.toFixed(2)} €</td>
-                <td className="text-right">{item.totalCostoItem.toFixed(2)} €</td>
+                <td className="text-right">{item.costoUnitario.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td>
+                <td className="text-right">{item.totalCostoItem.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td>
                 {/* MOSTRANDO VENTA (Con Margen) */}
-                <td className="font-bold text-success text-right">{item.precioUnitarioVenta.toFixed(2)} €</td>
-                <td className="font-bold text-success text-right">{item.totalVentaItem.toFixed(2)} €</td>
+                <td className="font-bold text-success text-right">{item.precioUnitarioVenta.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td>
+                <td className="font-bold text-success text-right">{item.totalVentaItem.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -98,20 +116,20 @@ const PresupuestoTotalsAndItems = ({ quote, margenes, config }) => {
 
         <div className="flex justify-between">
           <span>Subtotal (Costo Base)</span>
-          <span>{subtotalCostoBase.toFixed(2)} €</span>
+          <span>{subtotalCostoBase.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</span>
         </div>
 
         {multiplicador > 1 && (
           <div className="flex justify-between text-accent font-medium">
-            <span>Margen (x{multiplicador.toFixed(2)})</span>
-            <span>+ {margenNeto.toFixed(2)} €</span>
+            <span>Margen (x{multiplicador.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2})})</span>
+            <span>+ {margenNeto.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</span>
           </div>
         )}
 
         {gastoFijoTotal > 0 && (
           <div className="flex justify-between text-accent font-medium">
             <span>Gasto Fijo</span>
-            <span>+ {gastoFijoTotal.toFixed(2)} €</span>
+            <span>+ {gastoFijoTotal.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</span>
           </div>
         )}
 
@@ -119,19 +137,19 @@ const PresupuestoTotalsAndItems = ({ quote, margenes, config }) => {
 
         <div className="flex justify-between font-semibold">
           <span>Subtotal (Venta)</span>
-          <span>{subtotalVentaFinal.toFixed(2)} €</span>
+          <span>{subtotalVentaFinal.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</span>
         </div>
 
         <div className="flex justify-between">
-          <span>IVA ({((ivaRate || 0.21) * 100).toFixed(0)}%)</span>
-          <span>{taxFinal.toFixed(2)} €</span>
+          <span>IVA ({((ivaRate || 0.21) * 100).toLocaleString('es-ES', {minimumFractionDigits: 0, maximumFractionDigits: 0})}%)</span>
+          <span>{taxFinal.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</span>
         </div>
 
         <div className="divider my-1"></div>
 
         <div className="flex justify-between font-bold text-xl text-primary">
           <span>TOTAL</span>
-          <span>{totalFinal.toFixed(2)} €</span>
+          <span>{totalFinal.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</span>
         </div>
       </div>
     </div>
@@ -144,7 +162,10 @@ export default function PresupuestoDetalle() {
   const params = useParams();
   const { id } = params;
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isCreatingOrder, setIsCreatingOrder] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
   const [error, setError] = useState(null);
+  const { confirmar, ModalConfirmacion } = useConfirmacion();
 
   // Cargamos el presupuesto y la información necesaria para el cálculo
   const { data: quote, error: quoteError, isLoading: quoteLoading } = useSWR(id ? `/api/presupuestos/${id}` : null);
@@ -153,25 +174,26 @@ export default function PresupuestoDetalle() {
 
 
   const handleDelete = async () => {
-    if (confirm('¿Estás seguro de que quieres eliminar este presupuesto?')) {
-      setIsDeleting(true);
-      setError(null);
-      try {
-        const res = await fetch(`/api/presupuestos/${id}`, { method: 'DELETE' });
-        if (!res.ok) {
-          const errData = await res.json();
-          throw new Error(errData.message || 'Error al eliminar');
-        }
-        mutate('/api/presupuestos'); // Actualiza la lista
-        router.push('/presupuestos'); // Vuelve a la lista
-      } catch (err) {
-        setError(err.message);
-        setIsDeleting(false);
+    const ok = await confirmar({ titulo: '¿Eliminar presupuesto?', mensaje: 'Esta acción no se puede deshacer.' });
+    if (!ok) return;
+    setIsDeleting(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/presupuestos/${id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const errData = await res.json();
+        throw new Error(errData.message || 'Error al eliminar');
       }
+      mutate('/api/presupuestos');
+      router.push('/presupuestos');
+    } catch (err) {
+      setError(err.message);
+      setIsDeleting(false);
     }
   };
 
   const handleDownloadPDF = async () => {
+    setIsDownloading(true);
     try {
       const res = await fetch(`/api/presupuestos/${id}/pdf`);
       if (!res.ok) throw new Error('Error al generar el PDF');
@@ -185,10 +207,13 @@ export default function PresupuestoDetalle() {
       a.remove();
     } catch (err) {
       setError(err.message);
+    } finally {
+      setIsDownloading(false);
     }
   };
 
   const handleCreateOrder = async () => {
+    setIsCreatingOrder(true);
     try {
       const res = await fetch('/api/pedidos/from-presupuesto', {
         method: 'POST',
@@ -202,13 +227,13 @@ export default function PresupuestoDetalle() {
       }
 
       const newOrder = await res.json();
-      // Forzar una actualización de los datos del servidor en el cliente.
-      router.refresh();
-      // Redirigir al nuevo pedido.
+      mutate('/api/pedidos');
+      mutate(`/api/presupuestos/${id}`);
       router.push(`/pedidos/${newOrder.id}`);
 
     } catch (err) {
       setError(err.message);
+      setIsCreatingOrder(false);
     }
   };
 
@@ -218,14 +243,22 @@ export default function PresupuestoDetalle() {
   if (isLoading) return <div className="flex justify-center items-center h-screen"><span className="loading loading-spinner loading-lg"></span></div>;
   if (quoteError || !quote) {
     if (quoteError?.status === 404) return notFound();
-    return <div className="text-red-500 text-center">Error al cargar el presupuesto.</div>;
+    return <div className="text-error text-center">Error al cargar el presupuesto.</div>;
   }
+
+  const badgeEstado = {
+    Pendiente: 'badge-warning',
+    Aceptado: 'badge-success',
+    Rechazado: 'badge-error',
+    Enviado: 'badge-info',
+  }[quote.estado] ?? 'badge-neutral';
 
   const margenAplicado = margenes?.find(m => m.id === quote.marginId);
 
 
   return (
     <div className="container mx-auto p-4">
+      <ModalConfirmacion />
       <button onClick={() => router.back()} className="btn btn-ghost mb-4">
         <ArrowLeft className="w-4 h-4" /> Volver
       </button>
@@ -234,13 +267,13 @@ export default function PresupuestoDetalle() {
 
       {/* Acciones */}
       <div className="flex flex-wrap gap-2 mb-6">
-        <EmailButton id={quote.id} emailCliente={quote.cliente?.email} />
-
-        <button onClick={handleDownloadPDF} className="btn btn-outline btn-secondary">
-          <Download className="w-4 h-4" /> Descargar PDF
+        <button onClick={handleDownloadPDF} className="btn btn-outline btn-secondary" disabled={isDownloading}>
+          {isDownloading ? <span className="loading loading-spinner loading-xs" /> : <Download className="w-4 h-4" />}
+          Descargar PDF
         </button>
-        <button onClick={handleCreateOrder} className="btn btn-primary">
-          <FileText className="w-4 h-4" /> Crear Pedido
+        <button onClick={handleCreateOrder} className="btn btn-primary" disabled={isCreatingOrder}>
+          {isCreatingOrder ? <span className="loading loading-spinner loading-xs" /> : <FileText className="w-4 h-4" />}
+          Crear Pedido
         </button>
         <Link href={`/presupuestos/${id}/editar`} className="btn btn-outline">
           <Edit className="w-4 h-4" /> Editar
@@ -253,11 +286,11 @@ export default function PresupuestoDetalle() {
 
       {/* Detalles del Presupuesto */}
       <div className="bg-base-100 shadow-xl rounded-lg p-6">
-        <div className="flex justify-between items-start">
+        <div className="flex flex-col sm:flex-row justify-between items-start gap-3">
           <div>
             <h1 className="text-3xl font-bold">Presupuesto {quote.numero}</h1>
-            <p className="text-gray-500">Fecha: {quote.fechaCreacion ? new Date(quote.fechaCreacion).toLocaleDateString() : 'N/A'}</p>
-            <span className="badge badge-info mt-2">{quote.estado}</span>
+            <p className="text-base-content/60">Fecha: {quote.fechaCreacion ? new Date(quote.fechaCreacion).toLocaleDateString() : 'N/A'}</p>
+            <span className={`badge ${badgeEstado} mt-2`}>{quote.estado}</span>
             {/* Información del Margen Aplicado */}
             {margenAplicado && (
               <div className="flex items-center mt-2 text-sm text-accent">

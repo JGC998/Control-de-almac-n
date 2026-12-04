@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Calculadora</title>
+  <meta name="theme-color" content="#1e40af">
+  <link rel="manifest" href="/calc/manifest.json">
+  <style>
+    :root {
+      --bg: #f1f5f9; --surface: #fff; --surface2: #f8fafc; --border: #e2e8f0;
+      --text: #0f172a; --text2: #475569; --text3: #94a3b8;
+      --primary: #1e40af; --primary-l: #dbeafe; --primary-fg: #fff;
+      --ok: #15803d; --ok-bg: #dcfce7; --warn: #b45309; --warn-bg: #fef3c7;
+      --err: #b91c1c; --r: 12px; --r2: 8px;
+      --shadow: 0 1px 3px rgba(0,0,0,.08),0 1px 2px rgba(0,0,0,.05);
+      --tabh: 62px; --hdrh: 54px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg:#0f172a; --surface:#1e293b; --surface2:#263044; --border:#334155;
+        --text:#f1f5f9; --text2:#94a3b8; --text3:#64748b;
+        --primary:#3b82f6; --primary-l:#1e3a5f;
+        --ok:#4ade80; --ok-bg:#14532d; --warn:#fbbf24; --warn-bg:#451a03;
+        --shadow:0 1px 4px rgba(0,0,0,.3);
+      }
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    html,body{height:100%}
+    body{
+      font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+      background:var(--bg);color:var(--text);
+      display:flex;flex-direction:column;
+      font-size:16px;line-height:1.5;
+      -webkit-font-smoothing:antialiased;
+    }
+    header{
+      position:sticky;top:0;z-index:10;
+      background:var(--primary);color:var(--primary-fg);
+      height:var(--hdrh);display:flex;align-items:center;
+      justify-content:space-between;padding:0 16px;
+      box-shadow:0 2px 8px rgba(0,0,0,.25);
+    }
+    header h1{font-size:1.05rem;font-weight:700;letter-spacing:-.02em}
+    .sync-row{display:flex;align-items:center;gap:6px}
+    .dot{width:8px;height:8px;border-radius:50%;background:#86efac;flex-shrink:0}
+    .dot.off{background:#fca5a5}.dot.ing{background:#fde68a;animation:blink 1s infinite}
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+    .sync-lbl{font-size:.68rem;opacity:.85}
+    .btn-sync{
+      background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.25);
+      color:#fff;padding:5px 11px;border-radius:6px;font-size:.75rem;
+      cursor:pointer;white-space:nowrap;font-family:inherit;
+    }
+    .btn-sync:active{background:rgba(255,255,255,.28)}
+    .btn-sync:disabled{opacity:.5;cursor:not-allowed}
+    main{
+      flex:1;overflow-y:auto;padding:14px 16px;
+      padding-bottom:calc(var(--tabh) + 14px + env(safe-area-inset-bottom));
+    }
+    .panel{display:none}.panel.on{display:block}
+    .card{
+      background:var(--surface);border-radius:var(--r);
+      box-shadow:var(--shadow);padding:14px;margin-bottom:10px;
+    }
+    .card-ttl{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--text3);margin-bottom:10px}
+    .field{margin-bottom:10px}.field:last-child{margin-bottom:0}
+    label{display:block;font-size:.8rem;font-weight:600;color:var(--text2);margin-bottom:3px}
+    select,input[type=number]{
+      width:100%;padding:10px 12px;border:1.5px solid var(--border);
+      border-radius:var(--r2);background:var(--surface);color:var(--text);
+      font-size:1rem;font-family:inherit;outline:none;transition:border-color .15s;
+      -webkit-appearance:none;appearance:none;
+    }
+    select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%2394a3b8' d='M6 8 0 0h12z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px}
+    select:focus,input[type=number]:focus{border-color:var(--primary)}
+    .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .hidden{display:none!important}
+    .seg{display:flex;border:1.5px solid var(--border);border-radius:var(--r2);overflow:hidden}
+    .seg-btn{
+      flex:1;padding:9px 4px;border:none;border-right:1px solid var(--border);
+      background:transparent;color:var(--text2);font-size:.8rem;
+      font-family:inherit;font-weight:600;cursor:pointer;transition:background .12s,color .12s;
+    }
+    .seg-btn:last-child{border-right:none}
+    .seg-btn.on{background:var(--primary);color:#fff}
+    /* Result */
+    .result{background:var(--surface2);border:2px solid var(--border);border-radius:var(--r);padding:16px;text-align:center}
+    .result.ok{border-color:var(--primary);background:var(--primary-l)}
+    .result.copied{border-color:#16a34a;background:#dcfce7}
+    .result-n{font-size:2.3rem;font-weight:800;color:var(--primary);letter-spacing:-.03em;line-height:1.1}
+    .result-lbl{font-size:.75rem;color:var(--text2);margin-top:2px}
+    .result-brk{margin-top:10px;font-size:.78rem;color:var(--text2);text-align:left}
+    .result-brk div{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid var(--border)}
+    .result-brk div:last-child{border-bottom:none}
+    .result-empty{color:var(--text3);font-size:.875rem;padding:8px 0}
+    .result-err{color:var(--err);font-size:.8rem;padding:8px 0}
+    /* Action buttons inside result */
+    .result-actions{display:flex;gap:8px;margin-top:12px}
+    .btn-act{
+      flex:1;padding:10px 6px;border:none;border-radius:var(--r2);
+      font-size:.85rem;font-weight:600;font-family:inherit;
+      cursor:pointer;transition:opacity .12s;
+    }
+    .btn-act:active{opacity:.75}
+    .btn-copy{background:var(--border);color:var(--text2)}
+    .btn-cart{background:var(--primary);color:#fff}
+    /* Cart */
+    .cart-item{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)}
+    .cart-item:last-of-type{border-bottom:none}
+    .cart-item-info{flex:1;min-width:0}
+    .cart-item-name{font-size:.85rem;font-weight:600;line-height:1.3}
+    .cart-item-dim{font-size:.75rem;color:var(--text2);margin-top:1px}
+    .cart-item-price{font-size:.9rem;font-weight:700;color:var(--primary);white-space:nowrap;margin-top:2px}
+    .cart-item-iva{font-size:.72rem;color:var(--text3)}
+    .btn-remove{background:none;border:none;color:var(--err);font-size:1.2rem;cursor:pointer;padding:2px 6px;flex-shrink:0}
+    .cart-total{background:var(--primary-l);border-radius:var(--r2);padding:12px;margin-top:8px}
+    .cart-total-row{display:flex;justify-content:space-between;font-size:.85rem;color:var(--text2);padding:2px 0}
+    .cart-total-row.main{font-size:1rem;font-weight:700;color:var(--primary);padding-top:6px;margin-top:4px;border-top:1px solid var(--border)}
+    .cart-btns{display:flex;gap:8px;margin-top:10px}
+    .btn-primary{flex:1;padding:11px;background:var(--primary);color:#fff;border:none;border-radius:var(--r2);font-size:.9rem;font-weight:600;font-family:inherit;cursor:pointer}
+    .btn-danger{padding:11px 14px;background:transparent;color:var(--err);border:1.5px solid var(--err);border-radius:var(--r2);font-size:.9rem;font-weight:600;font-family:inherit;cursor:pointer}
+    .cart-empty-msg{text-align:center;color:var(--text3);padding:32px 0;font-size:.9rem}
+    /* Badge */
+    .tab-badge{
+      display:inline-flex;align-items:center;justify-content:center;
+      background:var(--err);color:#fff;border-radius:10px;
+      font-size:.55rem;font-weight:700;min-width:16px;height:16px;padding:0 4px;
+      margin-left:3px;vertical-align:middle;
+    }
+    .tab-badge.hidden{display:none}
+    /* Tab bar */
+    nav.tabs{
+      position:fixed;bottom:0;left:0;right:0;
+      height:calc(var(--tabh) + env(safe-area-inset-bottom));
+      padding-bottom:env(safe-area-inset-bottom);
+      background:var(--surface);border-top:1px solid var(--border);
+      display:flex;z-index:10;box-shadow:0 -2px 8px rgba(0,0,0,.06);
+    }
+    .tab-btn{
+      flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+      gap:2px;border:none;background:transparent;cursor:pointer;
+      color:var(--text3);font-size:.6rem;font-weight:600;font-family:inherit;
+      text-transform:uppercase;letter-spacing:.05em;padding:8px 4px;transition:color .12s;
+    }
+    .tab-btn.on{color:var(--primary)}
+    .tab-btn svg{width:22px;height:22px;stroke-width:2}
+  </style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Calculadora</h1>
+    <div class="sync-row">
+      <div class="dot ing" id="dot"></div>
+      <span class="sync-lbl" id="lbl">Cargando…</span>
+    </div>
+  </div>
+  <button class="btn-sync" id="btnSync" onclick="syncData()">↻ Sync</button>
+</header>
+
+<main>
+  <!-- ─── PIEZAS ─── -->
+  <div id="tab-piezas" class="panel on">
+    <div class="card" id="p-prod-card" style="display:none">
+      <div class="card-ttl">Producto (opcional)</div>
+      <div class="field">
+        <select id="p-prod" onchange="onPProd()">
+          <option value="">— Seleccionar producto —</option>
+        </select>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-ttl">Material</div>
+      <div class="field">
+        <label>Material</label>
+        <select id="p-mat" onchange="onPMat()"><option value="">Seleccionar…</option></select>
+      </div>
+      <div class="field">
+        <label>Espesor / variante</label>
+        <select id="p-tar" onchange="calcP()"><option value="">—</option></select>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-ttl">Dimensiones</div>
+      <div class="g2">
+        <div class="field"><label>Ancho (mm)</label><input type="number" id="p-ancho" min="1" placeholder="0" oninput="calcP()"></div>
+        <div class="field"><label>Largo (mm)</label><input type="number" id="p-largo" min="1" placeholder="0" oninput="calcP()"></div>
+      </div>
+      <div class="field"><label>Cantidad</label><input type="number" id="p-cant" min="1" value="1" oninput="calcP()"></div>
+    </div>
+    <div class="card">
+      <div class="card-ttl">Margen de venta</div>
+      <div class="field">
+        <select id="p-mrg" onchange="calcP()"><option value="">Sin margen (precio coste)</option></select>
+      </div>
+    </div>
+    <div class="card result" id="p-res"><div class="result-empty">Completa los datos para calcular</div></div>
+  </div>
+
+  <!-- ─── METRAJES ─── -->
+  <div id="tab-metrajes" class="panel">
+    <div class="card" id="m-prod-card" style="display:none">
+      <div class="card-ttl">Producto (opcional)</div>
+      <div class="field">
+        <select id="m-prod" onchange="onMProd()">
+          <option value="">— Seleccionar producto —</option>
+        </select>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-ttl">Material</div>
+      <div class="field">
+        <label>Material</label>
+        <select id="m-mat" onchange="onMMat()"><option value="">Seleccionar…</option></select>
+      </div>
+      <div class="field">
+        <label>Espesor / variante</label>
+        <select id="m-tar" onchange="calcM()"><option value="">—</option></select>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-ttl">Medidas</div>
+      <div class="g2">
+        <div class="field"><label>Ancho (mm)</label><input type="number" id="m-ancho" min="1" placeholder="0" oninput="calcM()"></div>
+        <div class="field"><label>Metros</label><input type="number" id="m-metros" min="0.01" step="0.01" placeholder="0" oninput="calcM()"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-ttl">Margen de venta</div>
+      <div class="field">
+        <select id="m-mrg" onchange="calcM()"><option value="">Sin margen (precio coste)</option></select>
+      </div>
+    </div>
+    <div class="card result" id="m-res"><div class="result-empty">Completa los datos para calcular</div></div>
+  </div>
+
+  <!-- ─── BANDAS PVC ─── -->
+  <div id="tab-bandas" class="panel">
+    <div class="card" id="b-prod-card" style="display:none">
+      <div class="card-ttl">Producto (opcional)</div>
+      <div class="field">
+        <select id="b-prod" onchange="onBProd()">
+          <option value="">— Seleccionar producto —</option>
+        </select>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-ttl">PVC — Selección</div>
+      <div class="field">
+        <label>Espesor</label>
+        <select id="b-esp" onchange="onBEsp()"><option value="">Seleccionar espesor…</option></select>
+      </div>
+      <div id="b-lonas-f" class="field hidden">
+        <label>Lonas</label>
+        <select id="b-lonas" onchange="onBVar()"><option value="">Seleccionar…</option></select>
+      </div>
+      <div id="b-acab-f" class="field hidden">
+        <label>Acabado</label>
+        <select id="b-acab" onchange="onBVar()"><option value="">Seleccionar…</option></select>
+      </div>
+      <div id="b-color-f" class="field hidden">
+        <label>Color</label>
+        <select id="b-color" onchange="calcB()"><option value="">Seleccionar…</option></select>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-ttl">Dimensiones</div>
+      <div class="g2">
+        <div class="field"><label>Ancho (mm)</label><input type="number" id="b-ancho" min="1" placeholder="0" oninput="calcB()"></div>
+        <div class="field"><label>Largo (mm)</label><input type="number" id="b-largo" min="1" placeholder="0" oninput="calcB()"></div>
+      </div>
+      <div class="field"><label>Cantidad</label><input type="number" id="b-cant" min="1" value="1" oninput="calcB()"></div>
+    </div>
+    <div class="card">
+      <div class="card-ttl">Confección</div>
+      <div class="seg">
+        <button class="seg-btn on" id="b-sf" onclick="setBConf('VULCANIZADA')">Sin Fin</button>
+        <button class="seg-btn" id="b-gr" onclick="setBConf('GRAPA')">Grapa</button>
+        <button class="seg-btn" id="b-ab" onclick="setBConf('ABIERTA')">Abierta</button>
+      </div>
+      <div id="b-grapa-f" class="field hidden" style="margin-top:10px">
+        <label>Modelo de grapa</label>
+        <select id="b-grapa" onchange="calcB()"><option value="">Sin compatibles</option></select>
+      </div>
+    </div>
+    <div class="card result" id="b-res"><div class="result-empty">Completa los datos para calcular</div></div>
+  </div>
+
+  <!-- ─── CARRITO ─── -->
+  <div id="tab-carrito" class="panel">
+    <div class="card" id="cart-panel">
+      <div class="cart-empty-msg" id="cart-empty">El carrito está vacío.<br>Añade artículos desde los calculadores.</div>
+      <div id="cart-items"></div>
+      <div class="cart-total" id="cart-total" style="display:none">
+        <div class="cart-total-row"><span>Subtotal</span><span id="ct-sub">—</span></div>
+        <div class="cart-total-row main"><span>Total + IVA (21%)</span><span id="ct-iva">—</span></div>
+      </div>
+      <div class="cart-btns" id="cart-btns" style="display:none">
+        <button class="btn-primary" onclick="copyCart()">📋 Copiar para WhatsApp</button>
+        <button class="btn-danger" onclick="clearCart()">Vaciar</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<nav class="tabs">
+  <button class="tab-btn on" id="nav-piezas" onclick="switchTab('piezas')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+    Piezas m²
+  </button>
+  <button class="tab-btn" id="nav-metrajes" onclick="switchTab('metrajes')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/><line x1="7" y1="3" x2="7" y2="6"/><line x1="12" y1="3" x2="12" y2="6"/><line x1="17" y1="3" x2="17" y2="6"/></svg>
+    Metrajes
+  </button>
+  <button class="tab-btn" id="nav-bandas" onclick="switchTab('bandas')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><ellipse cx="12" cy="12" rx="9" ry="4"/><path d="M3 12c0 4 4 7 9 7s9-3 9-7"/></svg>
+    Bandas PVC
+  </button>
+  <button class="tab-btn" id="nav-carrito" onclick="switchTab('carrito')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+    <span>Carrito <span class="tab-badge hidden" id="cart-badge">0</span></span>
+  </button>
+</nav>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' €';
+const fmt4 = n => n.toLocaleString('es-ES',{minimumFractionDigits:4,maximumFractionDigits:4});
+
+let D = null;
+let bConf = 'VULCANIZADA';
+let syncing = false;
+let lastCalc = {}; // stores last calc result per tab key
+let cart = [];
+
+// ── Storage ──────────────────────────────────────────────────────────────────
+function load() { try { const r=localStorage.getItem('calc_d'); if(r) D=JSON.parse(r); } catch(e){} }
+function save(d) { try { localStorage.setItem('calc_d', JSON.stringify(d)); } catch(e){} }
+function saveCart() { try { sessionStorage.setItem('calc_cart', JSON.stringify(cart)); } catch(e){} }
+function loadCart() { try { const r=sessionStorage.getItem('calc_cart'); if(r) cart=JSON.parse(r); } catch(e){} }
+
+// ── Sync ─────────────────────────────────────────────────────────────────────
+async function syncData() {
+  if (syncing) return;
+  syncing = true; $('btnSync').disabled = true;
+  setSUI('ing','Sincronizando…');
+  try {
+    const res = await fetch('/api/calculadora/sync', {signal:AbortSignal.timeout(8000)});
+    if (!res.ok) throw new Error('HTTP '+res.status);
+    D = await res.json(); save(D);
+    const t = new Date(D.syncedAt).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+    setSUI('on','Sync ' + t);
+    rebuild();
+  } catch(e) {
+    setSUI('off', D ? 'Datos guardados' : 'Sin conexión');
+    if (D) rebuild(); else noData();
+  } finally { syncing=false; $('btnSync').disabled=false; }
+}
+
+function setSUI(s,t) {
+  $('dot').className='dot'+(s==='ing'?' ing':s==='off'?' off':'');
+  $('lbl').textContent=t;
+}
+
+// ── Build selects ─────────────────────────────────────────────────────────────
+function tarLabel(t) {
+  let l = t.espesor+' mm';
+  if (t.lonas!=null) l+=' · '+t.lonas+'L';
+  if (t.acabado) l+=' · '+t.acabado;
+  if (t.color) l+=' · '+t.color;
+  return l;
+}
+
+function rebuild() {
+  if (!D) return;
+  const mats = [...new Set(D.tarifas.map(t=>t.material))].sort();
+  const mrgOpts = '<option value="">Sin margen (precio coste)</option>' +
+    D.margenes.map(m=>`<option value="${m.id}">${m.descripcion} ×${m.multiplicador}</option>`).join('');
+
+  const pM=$('p-mat'), pMv=pM.value;
+  pM.innerHTML='<option value="">Seleccionar…</option>'+mats.map(m=>`<option value="${m}">${m}</option>`).join('');
+  if(pMv) pM.value=pMv;
+
+  const mM=$('m-mat'), mMv=mM.value;
+  mM.innerHTML='<option value="">Seleccionar…</option>'+mats.map(m=>`<option value="${m}">${m}</option>`).join('');
+  if(mMv) mM.value=mMv;
+
+  const pMrg=$('p-mrg'), pMrgv=pMrg.value; pMrg.innerHTML=mrgOpts; if(pMrgv) pMrg.value=pMrgv;
+  const mMrg=$('m-mrg'), mMrgv=mMrg.value; mMrg.innerHTML=mrgOpts; if(mMrgv) mMrg.value=mMrgv;
+
+  const bE=$('b-esp'), bEv=bE.value;
+  const pvcs=[...new Set(D.tarifas.filter(t=>t.material==='PVC').map(t=>String(t.espesor)))].sort((a,b)=>parseFloat(a)-parseFloat(b));
+  bE.innerHTML='<option value="">Seleccionar espesor…</option>'+pvcs.map(e=>`<option value="${e}">${e} mm</option>`).join('');
+  if(bEv) bE.value=bEv;
+
+  // Product selects
+  const prods = D.productos || [];
+  const bandaProds = prods.filter(p=>p.tipo==='BANDA');
+  const otrosProds = prods.filter(p=>p.tipo!=='BANDA');
+
+  if(otrosProds.length){
+    $('p-prod').innerHTML='<option value="">— Seleccionar producto —</option>'+
+      otrosProds.map(p=>`<option value="${p.id}">${p.nombre}${p.ancho?' · '+p.ancho+'mm':''}</option>`).join('');
+    $('p-prod-card').style.display='';
+    $('m-prod').innerHTML='<option value="">— Seleccionar producto —</option>'+
+      otrosProds.map(p=>`<option value="${p.id}">${p.nombre}${p.ancho?' · '+p.ancho+'mm':''}</option>`).join('');
+    $('m-prod-card').style.display='';
+  }
+  if(bandaProds.length){
+    $('b-prod').innerHTML='<option value="">— Seleccionar producto —</option>'+
+      bandaProds.map(p=>`<option value="${p.id}">${p.nombre}${p.ancho?' · '+p.ancho+'mm':''}</option>`).join('');
+    $('b-prod-card').style.display='';
+  }
+
+  onPMat(); onMMat(); if(bEv) onBEsp();
+}
+
+// ── Product selectors ─────────────────────────────────────────────────────────
+function onPProd() {
+  const id=$('p-prod').value; if(!id||!D) return;
+  const p=D.productos.find(x=>x.id===id); if(!p) return;
+  if(p.ancho) $('p-ancho').value=p.ancho;
+  if(p.largo) $('p-largo').value=p.largo;
+  if(p.materialNombre){
+    $('p-mat').value=p.materialNombre;
+    onPMat();
+    // try to select the matching tarifa by espesor+lonas+acabado+color
+    if(p.espesor){
+      setTimeout(()=>{
+        const opts=[...$('p-tar').options];
+        const match=D.tarifas.find(t=>
+          t.material===p.materialNombre &&
+          Math.abs(Number(t.espesor)-Number(p.espesor))<0.001 &&
+          (p.lonas==null||t.lonas===p.lonas) &&
+          (p.acabado==null||t.acabado===p.acabado) &&
+          (p.color==null||t.color===p.color)
+        );
+        if(match){ const o=opts.find(o=>o.value===String(match.id)); if(o) $('p-tar').value=o.value; }
+        calcP();
+      },50);
+    }
+  } else { calcP(); }
+}
+
+function onMProd() {
+  const id=$('m-prod').value; if(!id||!D) return;
+  const p=D.productos.find(x=>x.id===id); if(!p) return;
+  if(p.ancho) $('m-ancho').value=p.ancho;
+  if(p.largo) $('m-metros').value=p.largo;
+  if(p.materialNombre){
+    $('m-mat').value=p.materialNombre;
+    onMMat();
+    if(p.espesor){
+      setTimeout(()=>{
+        const opts=[...$('m-tar').options];
+        const match=D.tarifas.find(t=>
+          t.material===p.materialNombre &&
+          Math.abs(Number(t.espesor)-Number(p.espesor))<0.001 &&
+          (p.lonas==null||t.lonas===p.lonas) &&
+          (p.acabado==null||t.acabado===p.acabado) &&
+          (p.color==null||t.color===p.color)
+        );
+        if(match){ const o=opts.find(o=>o.value===String(match.id)); if(o) $('m-tar').value=o.value; }
+        calcM();
+      },50);
+    }
+  } else { calcM(); }
+}
+
+function onBProd() {
+  const id=$('b-prod').value; if(!id||!D) return;
+  const p=D.productos.find(x=>x.id===id); if(!p) return;
+  if(p.ancho) $('b-ancho').value=p.ancho;
+  if(p.largo) $('b-largo').value=p.largo;
+  if(p.espesor){
+    $('b-esp').value=String(p.espesor);
+    onBEsp();
+    setTimeout(()=>{
+      if(p.lonas!=null){ const v=String(p.lonas); const o=[...$('b-lonas').options].find(o=>o.value===v); if(o) $('b-lonas').value=v; }
+      if(p.acabado){ const o=[...$('b-acab').options].find(o=>o.value===p.acabado); if(o) $('b-acab').value=p.acabado; }
+      if(p.color){ const o=[...$('b-color').options].find(o=>o.value===p.color); if(o) $('b-color').value=p.color; }
+      onBVar(); calcB();
+    },50);
+  }
+}
+
+// ── Material → tarifa selects ─────────────────────────────────────────────────
+function onPMat() {
+  if(!D) return;
+  const mat=$('p-mat').value, el=$('p-tar'), prev=el.value;
+  if(!mat){el.innerHTML='<option value="">—</option>';calcP();return;}
+  el.innerHTML='<option value="">Seleccionar…</option>'+
+    D.tarifas.filter(t=>t.material===mat).map(t=>`<option value="${t.id}">${tarLabel(t)}</option>`).join('');
+  if(prev) el.value=prev;
+  calcP();
+}
+
+function onMMat() {
+  if(!D) return;
+  const mat=$('m-mat').value, el=$('m-tar'), prev=el.value;
+  if(!mat){el.innerHTML='<option value="">—</option>';calcM();return;}
+  el.innerHTML='<option value="">Seleccionar…</option>'+
+    D.tarifas.filter(t=>t.material===mat).map(t=>`<option value="${t.id}">${tarLabel(t)}</option>`).join('');
+  if(prev) el.value=prev;
+  calcM();
+}
+
+// ── Bandas cascades ───────────────────────────────────────────────────────────
+function onBEsp() {
+  if(!D) return;
+  const espStr=$('b-esp').value;
+  if(!espStr){hideBVar();calcB();return;}
+  const esp=parseFloat(espStr);
+  const ts=D.tarifas.filter(t=>t.material==='PVC'&&Math.abs(Number(t.espesor)-esp)<0.001);
+
+  const lOpts=[...new Set(ts.map(t=>t.lonas==null?'__':String(t.lonas)))];
+  if(lOpts.length>1){
+    $('b-lonas').innerHTML='<option value="">Seleccionar…</option>'+lOpts.map(v=>`<option value="${v}">${v==='__'?'— Sin especificar':v+' lona'+(v!=='1'?'s':'')}</option>`).join('');
+    $('b-lonas-f').classList.remove('hidden');
+  } else { $('b-lonas-f').classList.add('hidden'); $('b-lonas').value=''; }
+
+  $('b-acab-f').classList.add('hidden'); $('b-color-f').classList.add('hidden');
+  updateBGrapa(esp); calcB();
+}
+
+function onBVar() {
+  if(!D) return;
+  const esp=parseFloat($('b-esp').value); if(!esp) return;
+  const ts=D.tarifas.filter(t=>t.material==='PVC'&&Math.abs(t.espesor-esp)<0.001);
+  const lonas=$('b-lonas').value;
+  const lOpts=[...new Set(ts.map(t=>t.lonas==null?'__':String(t.lonas)))];
+  let tl=lOpts.length>1&&lonas ? ts.filter(t=>lonas==='__'?t.lonas==null:String(t.lonas)===lonas) : ts;
+
+  const aOpts=[...new Set(tl.map(t=>t.acabado==null?'__':t.acabado))];
+  if(aOpts.length>1){
+    $('b-acab').innerHTML='<option value="">Seleccionar…</option>'+aOpts.map(v=>`<option value="${v}">${v==='__'?'— Estándar':v}</option>`).join('');
+    $('b-acab-f').classList.remove('hidden');
+  } else { $('b-acab-f').classList.add('hidden'); $('b-acab').value=''; }
+
+  const acab=$('b-acab').value;
+  let ta=aOpts.length>1&&acab ? tl.filter(t=>acab==='__'?!t.acabado:t.acabado===acab) : tl;
+
+  const cOpts=[...new Set(ta.map(t=>t.color==null?'__':t.color))];
+  if(cOpts.length>1){
+    $('b-color').innerHTML='<option value="">Seleccionar…</option>'+cOpts.map(v=>`<option value="${v}">${v==='__'?'— Estándar':v}</option>`).join('');
+    $('b-color-f').classList.remove('hidden');
+  } else { $('b-color-f').classList.add('hidden'); $('b-color').value=''; }
+  calcB();
+}
+
+function hideBVar(){ $('b-lonas-f').classList.add('hidden'); $('b-acab-f').classList.add('hidden'); $('b-color-f').classList.add('hidden'); }
+
+function updateBGrapa(esp){
+  const gf=$('b-grapa-f');
+  if(bConf!=='GRAPA'){gf.classList.add('hidden');return;}
+  const ms=(D.modelosGrapa||[]).filter(m=>m.tipo==='NORMAL'&&esp>=m.espesorDesde&&esp<=(m.espesorHasta??Infinity));
+  $('b-grapa').innerHTML=ms.length?ms.map(m=>`<option value="${m.id}">${m.nombre} · ${fmt(m.precioPor100mm)}/100mm</option>`).join(''):'<option value="">Sin grapas compatibles</option>';
+  gf.classList.remove('hidden');
+}
+
+function setBConf(c){
+  bConf=c;
+  $('b-sf').className='seg-btn'+(c==='VULCANIZADA'?' on':'');
+  $('b-gr').className='seg-btn'+(c==='GRAPA'?' on':'');
+  $('b-ab').className='seg-btn'+(c==='ABIERTA'?' on':'');
+  const esp=parseFloat($('b-esp').value);
+  if(esp) updateBGrapa(esp); else $('b-grapa-f').classList.add('hidden');
+  calcB();
+}
+
+// ── Resolve tarifa for banda ──────────────────────────────────────────────────
+function resolveBTarifa(){
+  if(!D) return null;
+  const espStr=$('b-esp').value; if(!espStr) return null;
+  const esp=parseFloat(espStr);
+  let ts=D.tarifas.filter(t=>t.material==='PVC'&&Math.abs(Number(t.espesor)-esp)<0.001);
+  if(!ts.length) return null; if(ts.length===1) return ts[0];
+  const lonas=$('b-lonas').value, acab=$('b-acab').value, color=$('b-color').value;
+  const lOpts=[...new Set(ts.map(t=>t.lonas==null?'__':String(t.lonas)))];
+  if(lOpts.length>1){if(!lonas) return null; ts=ts.filter(t=>lonas==='__'?t.lonas==null:String(t.lonas)===lonas);}
+  const aOpts=[...new Set(ts.map(t=>t.acabado==null?'__':t.acabado))];
+  if(aOpts.length>1){if(!acab) return null; ts=ts.filter(t=>acab==='__'?!t.acabado:t.acabado===acab);}
+  const cOpts=[...new Set(ts.map(t=>t.color==null?'__':t.color))];
+  if(cOpts.length>1){if(!color) return null; ts=ts.filter(t=>color==='__'?!t.color:t.color===color);}
+  return ts[0]??null;
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function matDesc(t){
+  let s=`${t.material} ${t.espesor}mm`;
+  if(t.lonas!=null) s+=` · ${t.lonas}L`;
+  if(t.acabado) s+=` · ${t.acabado}`;
+  if(t.color) s+=` · ${t.color}`;
+  return s;
+}
+function ivaLine(tot){ return `\n🧾 Total + IVA (21%): ${fmt(Math.round(tot*1.21*100)/100)}`; }
+function round2(n){ return Math.round(n*100)/100; }
+
+function showResult(el, k, data){
+  lastCalc[k] = data;
+  el.className='card result ok';
+  el.onclick=null;
+  el.innerHTML=`
+    <div class="result-n">${fmt(data.pu)}</div>
+    <div class="result-lbl">${data.lbl}</div>
+    <div class="result-brk">${data.brk}</div>
+    <div class="result-actions">
+      <button class="btn-act btn-copy" onclick="doCopy('${k}')">📋 Copiar</button>
+      <button class="btn-act btn-cart" onclick="doAddCart('${k}')">🛒 Añadir</button>
+    </div>`;
+}
+
+function doCopy(k){
+  const c=lastCalc[k]; if(!c) return;
+  copyText(c.copyTxt);
+}
+
+function doAddCart(k){
+  const c=lastCalc[k]; if(!c) return;
+  cart.push({id:Date.now(), ...c});
+  saveCart(); renderCart(); updateCartBadge();
+  // brief flash on the button
+  const btn=event.target;
+  const prev=btn.textContent;
+  btn.textContent='✅ Añadido';
+  btn.disabled=true;
+  setTimeout(()=>{btn.textContent=prev;btn.disabled=false;},1000);
+}
+
+// ── Clipboard ─────────────────────────────────────────────────────────────────
+function copyText(text){
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).catch(()=>fallbackCopy(text));
+  } else { fallbackCopy(text); }
+}
+function fallbackCopy(text){
+  const ta=document.createElement('textarea');
+  ta.value=text; ta.style.cssText='position:fixed;top:0;left:0;opacity:0;font-size:16px';
+  document.body.appendChild(ta); ta.focus(); ta.select();
+  try{document.execCommand('copy');}catch(e){}
+  document.body.removeChild(ta);
+}
+
+// ── Calculators ───────────────────────────────────────────────────────────────
+function calcP(){
+  const el=$('p-res');
+  if(!D){empty(el,'Sin datos. Pulsa Sync cuando tengas WiFi.');return;}
+  const tarId=$('p-tar').value||null;
+  const tar=tarId?D.tarifas.find(t=>String(t.id)===tarId):null;
+  const ancho=parseFloat($('p-ancho').value), largo=parseFloat($('p-largo').value);
+  const cant=parseInt($('p-cant').value)||1;
+  if(!tar||!ancho||!largo||ancho<=0||largo<=0){empty(el);return;}
+  const area=(ancho/1000)*(largo/1000);
+  const mrgId=$('p-mrg').value||null;
+  const mrg=mrgId?D.margenes.find(m=>String(m.id)===mrgId):null;
+  const mul=mrg?mrg.multiplicador:1, gasto=mrg?(mrg.gastoFijo||0):0;
+  const pu=round2(tar.precio*area*mul+gasto/cant), tot=round2(pu*cant);
+  const iva=round2(tot*1.21);
+  const prodNombre=$('p-prod')?.value ? (D.productos||[]).find(p=>p.id===$('p-prod').value)?.nombre : null;
+  showResult(el,'p',{
+    pu, tot, iva, cant,
+    lbl: `por unidad${cant>1?` · ×${cant} = ${fmt(tot)}`:''}`,
+    brk: `
+      <div><span>${tar.material} ${tar.espesor}mm${tar.lonas!=null?' '+tar.lonas+'L':''}${tar.acabado?' '+tar.acabado:''}${tar.color?' '+tar.color:''}</span><span>${fmt(tar.precio)}/m²</span></div>
+      <div><span>Área</span><span>${fmt4(area)} m²</span></div>
+      ${mrg?`<div><span>Margen</span><span>${mrg.descripcion} ×${mrg.multiplicador}</span></div>`:''}
+      ${gasto>0?`<div><span>Gasto fijo</span><span>${fmt(gasto)} ÷ ${cant} uds</span></div>`:''}
+      <div><span>Total + IVA (21%)</span><span><strong>${fmt(iva)}</strong></span></div>`,
+    desc: prodNombre||`Pieza ${matDesc(tar)}`,
+    dim: `${ancho} × ${largo} mm${cant>1?' · ×'+cant+' uds':''}`,
+    copyTxt: `🧱 ${prodNombre?prodNombre+' — ':''}Pieza ${matDesc(tar)}\n📐 ${ancho} × ${largo} mm${cant>1?' · ×'+cant+' uds':''}\n💰 ${fmt(pu)} / ud${cant>1?' · Total: '+fmt(tot):''}${ivaLine(tot)}`,
+  });
+}
+
+function calcM(){
+  const el=$('m-res');
+  if(!D){empty(el,'Sin datos. Pulsa Sync cuando tengas WiFi.');return;}
+  const tarId=$('m-tar').value||null;
+  const tar=tarId?D.tarifas.find(t=>String(t.id)===tarId):null;
+  const ancho=parseFloat($('m-ancho').value), metros=parseFloat($('m-metros').value);
+  if(!tar||!ancho||!metros||ancho<=0||metros<=0){empty(el);return;}
+  const area=(ancho/1000)*metros;
+  const mrgId=$('m-mrg').value||null;
+  const mrg=mrgId?D.margenes.find(m=>String(m.id)===mrgId):null;
+  const mul=mrg?mrg.multiplicador:1, gasto=mrg?(mrg.gastoFijo||0):0;
+  const pu=round2(tar.precio*area*mul+gasto), tot=pu, iva=round2(tot*1.21);
+  const prodNombre=$('m-prod')?.value ? (D.productos||[]).find(p=>p.id===$('m-prod').value)?.nombre : null;
+  showResult(el,'m',{
+    pu, tot, iva, cant:1,
+    lbl: `total · ${metros} m × ${ancho} mm`,
+    brk: `
+      <div><span>${tar.material} ${tar.espesor}mm${tar.lonas!=null?' '+tar.lonas+'L':''}${tar.acabado?' '+tar.acabado:''}${tar.color?' '+tar.color:''}</span><span>${fmt(tar.precio)}/m²</span></div>
+      <div><span>Área</span><span>${fmt4(area)} m²</span></div>
+      ${mrg?`<div><span>Margen</span><span>${mrg.descripcion} ×${mrg.multiplicador}</span></div>`:''}
+      ${gasto>0?`<div><span>Gasto fijo</span><span>+ ${fmt(gasto)}</span></div>`:''}
+      <div><span>Total + IVA (21%)</span><span><strong>${fmt(iva)}</strong></span></div>`,
+    desc: prodNombre||`Metraje ${matDesc(tar)}`,
+    dim: `${ancho} mm × ${metros} m`,
+    copyTxt: `📏 ${prodNombre?prodNombre+' — ':''}Metraje ${matDesc(tar)}\n📐 ${ancho} mm × ${metros} m\n💰 Total: ${fmt(pu)}${ivaLine(tot)}`,
+  });
+}
+
+function calcB(){
+  const el=$('b-res');
+  if(!D){empty(el,'Sin datos. Pulsa Sync cuando tengas WiFi.');return;}
+  const tar=resolveBTarifa();
+  if(!tar){
+    if($('b-esp').value) err(el,'Selecciona la variante completa');
+    else empty(el);
+    return;
+  }
+  const ancho=parseFloat($('b-ancho').value), largo=parseFloat($('b-largo').value);
+  const cant=parseInt($('b-cant').value)||1;
+  if(!ancho||!largo||ancho<=0||largo<=0){empty(el);return;}
+  const ancM=ancho/1000, larM=largo/1000, area=ancM*larM;
+  const matCost=tar.precio*area;
+  let conf=0, confLbl='';
+  const vulcM=D.config?.costeVulcanizadoMetro??0;
+  if(bConf==='VULCANIZADA'){
+    conf=vulcM*ancM;
+    confLbl=vulcM>0?`Vulcanizado: ${fmt(conf)}`:'Sin coste vulcanizado config.';
+  } else if(bConf==='GRAPA'){
+    const mId=parseInt($('b-grapa').value), mod=D.modelosGrapa?.find(m=>m.id===mId);
+    if(mod){conf=(ancho/100)*mod.precioPor100mm; confLbl=`Grapa ${mod.nombre}: ${fmt(conf)}`;}
+  } else { confLbl='Abierta (sin confección)'; }
+  const pu=round2(matCost+conf), tot=round2(pu*cant), iva=round2(tot*1.21);
+  const peso=tar.peso?tar.peso*area*cant:null;
+  const confTipo=bConf==='VULCANIZADA'?'Sin fin':bConf==='GRAPA'?'Grapa':'Abierta';
+  const prodNombre=$('b-prod')?.value ? (D.productos||[]).find(p=>p.id===$('b-prod').value)?.nombre : null;
+  showResult(el,'b',{
+    pu, tot, iva, cant,
+    lbl: `por unidad${cant>1?` · ×${cant} = ${fmt(tot)}`:''}${peso?` · ${peso.toLocaleString('es-ES',{maximumFractionDigits:2})} kg`:''}`,
+    brk: `
+      <div><span>PVC ${tar.espesor}mm${tar.lonas!=null?' '+tar.lonas+'L':''}${tar.acabado?' '+tar.acabado:''}${tar.color?' '+tar.color:''}</span><span>${fmt(tar.precio)}/m²</span></div>
+      <div><span>Área</span><span>${(ancho/1000).toLocaleString('es-ES',{minimumFractionDigits:3})} × ${(largo/1000).toLocaleString('es-ES',{minimumFractionDigits:3})} = ${fmt4(area)} m²</span></div>
+      <div><span>Material</span><span>${fmt(matCost)}</span></div>
+      <div><span>Confección</span><span>${confLbl||'—'}</span></div>
+      <div><span>Total + IVA (21%)</span><span><strong>${fmt(iva)}</strong></span></div>`,
+    desc: prodNombre||`Banda PVC ${tar.espesor}mm${tar.lonas!=null?' · '+tar.lonas+'L':''}${tar.acabado?' · '+tar.acabado:''}${tar.color?' · '+tar.color:''}`,
+    dim: `${ancho} mm · ${confTipo}`,
+    copyTxt: `🔄 ${prodNombre?prodNombre+' — ':''}Banda PVC ${tar.espesor}mm${tar.lonas!=null?' · '+tar.lonas+'L':''}${tar.acabado?' · '+tar.acabado:''}${tar.color?' · '+tar.color:''}\n📐 Ancho: ${ancho} mm · ${confTipo}\n💰 ${fmt(pu)} / ud${cant>1?' · Total: '+fmt(tot):''}${ivaLine(tot)}`,
+  });
+}
+
+// ── Cart ──────────────────────────────────────────────────────────────────────
+function renderCart(){
+  const items=$('cart-items'), empty2=$('cart-empty');
+  const total=$('cart-total'), btns=$('cart-btns');
+  const badge=$('cart-badge');
+  if(!cart.length){
+    items.innerHTML=''; empty2.style.display=''; total.style.display='none'; btns.style.display='none';
+    return;
+  }
+  empty2.style.display='none';
+  items.innerHTML=cart.map(c=>`
+    <div class="cart-item" id="ci-${c.id}">
+      <div class="cart-item-info">
+        <div class="cart-item-name">${c.desc}</div>
+        <div class="cart-item-dim">${c.dim}</div>
+        <div class="cart-item-price">${c.cant>1?`×${c.cant} · `:''}${fmt(c.tot)}</div>
+        <div class="cart-item-iva">Con IVA: ${fmt(c.iva)}</div>
+      </div>
+      <button class="btn-remove" onclick="removeFromCart(${c.id})">✕</button>
+    </div>`).join('');
+  const sub=round2(cart.reduce((s,c)=>s+c.tot,0));
+  const ivaTotal=round2(sub*1.21);
+  $('ct-sub').textContent=fmt(sub);
+  $('ct-iva').textContent=fmt(ivaTotal);
+  total.style.display=''; btns.style.display='';
+  updateCartBadge();
+}
+
+function updateCartBadge(){
+  const b=$('cart-badge');
+  if(cart.length){ b.textContent=cart.length; b.classList.remove('hidden'); }
+  else { b.classList.add('hidden'); }
+}
+
+function removeFromCart(id){
+  cart=cart.filter(c=>c.id!==id);
+  saveCart(); renderCart();
+}
+
+function clearCart(){
+  cart=[]; saveCart(); renderCart();
+}
+
+function copyCart(){
+  if(!cart.length) return;
+  const lines=cart.map(c=>c.copyTxt).join('\n\n');
+  const sub=round2(cart.reduce((s,c)=>s+c.tot,0));
+  const iva=round2(sub*1.21);
+  const txt=lines+`\n\n─────────────────\n💰 Subtotal: ${fmt(sub)}\n🧾 Total + IVA (21%): ${fmt(iva)}`;
+  copyText(txt);
+  const btn=event.target;
+  btn.textContent='✅ ¡Copiado!';
+  setTimeout(()=>btn.textContent='📋 Copiar para WhatsApp',1500);
+}
+
+// ── Result helpers ────────────────────────────────────────────────────────────
+function empty(el,msg){el.className='card result';el.onclick=null;el.innerHTML=`<div class="result-empty">${msg||'Completa los datos para calcular'}</div>`;}
+function err(el,msg){el.className='card result';el.onclick=null;el.innerHTML=`<div class="result-err">⚠ ${msg}</div>`;}
+function noData(){['p','m','b'].forEach(p=>empty($(p+'-res'),'Sin datos. Pulsa Sync cuando tengas WiFi.'));}
+
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+function switchTab(t){
+  ['piezas','metrajes','bandas','carrito'].forEach(n=>{
+    $('tab-'+n).classList.toggle('on',n===t);
+    $('nav-'+n).classList.toggle('on',n===t);
+  });
+  try{localStorage.setItem('calc_tab',t);}catch(e){}
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+(function init(){
+  try{const s=localStorage.getItem('calc_tab');if(s)switchTab(s);}catch(e){}
+  load(); loadCart(); renderCart();
+  if(D){
+    const t=new Date(D.syncedAt).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+    setSUI('off','Datos: '+t); rebuild();
+  }
+  if(navigator.onLine) syncData();
+  else{setSUI('off',D?'Sin conexión':'Offline — sin datos');if(!D)noData();}
+  window.addEventListener('online',()=>syncData());
+  window.addEventListener('offline',()=>setSUI('off','Sin conexión'));
+  if('serviceWorker'in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
+})();
+</script>
+</body>
+</html>

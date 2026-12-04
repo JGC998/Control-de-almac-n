@@ -1,15 +1,19 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
+import { logApiError } from '@/lib/logger';
 import { db } from '@/lib/db';
 import { revalidatePath } from 'next/cache';
+import { getMargenes, clearMargenesCache } from '@/lib/config-cache';
+import { reglaMargenSchema, validateData } from '@/lib/validations';
 
 export const dynamic = 'force-dynamic';
 
 // GET /api/pricing/margenes - Obtiene todas las reglas de margen
 export async function GET() {
   try {
-    const data = await db.reglaMargen.findMany();
+    const data = await getMargenes();
     return NextResponse.json(data);
   } catch (error) {
+    logApiError(error, 'GET /api/pricing/margenes');
     return NextResponse.json({ message: 'Error al obtener márgenes' }, { status: 500 });
   }
 }
@@ -18,28 +22,20 @@ export async function GET() {
 export async function POST(request) {
   try {
     const data = await request.json();
-    // Ahora esperamos 'multiplicador' y 'gastoFijo'
-    const { descripcion, tipo, multiplicador, categoria, tierCliente, base, gastoFijo } = data;
-
-    const parsedMultiplicador = parseFloat(multiplicador);
-
-    // Validación explícita de campos obligatorios
-    if (!descripcion || !tipo || isNaN(parsedMultiplicador) || parsedMultiplicador <= 0) {
-      return NextResponse.json(
-        { message: 'Datos de margen incompletos o inválidos. Se requiere descripción, tipo y un multiplicador numérico positivo.' },
-        { status: 400 }
-      );
+    const validation = validateData(reglaMargenSchema, data);
+    if (!validation.success) {
+      return NextResponse.json({ message: 'Datos inválidos', errors: validation.errors }, { status: 400 });
     }
+    const { descripcion, multiplicador, gastoFijo, tierCliente } = validation.data;
 
     const nuevaRegla = await db.reglaMargen.create({
       data: {
-        descripcion: descripcion,
-        tipo: tipo,
-        base: base || descripcion, // Si no se proporciona base, usa la descripción
-        multiplicador: parsedMultiplicador,
-        gastoFijo: parseFloat(gastoFijo) || 0,
-        categoria: categoria,
-        tierCliente: tierCliente,
+        descripcion,
+        tipo: data.tipo || descripcion,
+        base: validation.data.base || descripcion,
+        multiplicador,
+        gastoFijo: gastoFijo ?? 0,
+        tierCliente: tierCliente ?? null,
       },
     });
 
@@ -47,14 +43,14 @@ export async function POST(request) {
     try {
       const { logCreate } = await import('@/lib/audit');
       await logCreate('ReglaMargen', nuevaRegla.id, nuevaRegla, 'Admin');
-    } catch (e) { console.error(e); }
+    } catch (e) { logApiError(e); }
 
-    const url = new URL('/api/pricing/margenes', request.url);
-    revalidatePath(url.pathname); // Revalidate cache
+    clearMargenesCache();
+    revalidatePath('/api/pricing/margenes');
 
     return NextResponse.json(nuevaRegla, { status: 201 });
   } catch (error) {
-    console.error(error);
+    logApiError(error);
     if (error.code === 'P2002') {
       return NextResponse.json({ message: 'Ya existe una regla con este identificador base' }, { status: 409 });
     }

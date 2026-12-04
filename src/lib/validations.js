@@ -36,6 +36,80 @@ export const configPaletizadoSchema = z.object({
 });
 
 // ============================================
+// VALIDACIONES PARA CRM — TARIFAS Y CONTENEDOR
+// ============================================
+
+export const tarifaClienteCreateSchema = z.object({
+  clienteId: z.string().min(1, 'clienteId requerido'),
+  descripcion: z.string().min(1, 'Descripción requerida').max(200),
+  productoId: z.string().optional().nullable(),
+  precioEspecial: z.number().positive('El precio debe ser positivo').max(100_000),
+  notas: z.string().max(500).optional().nullable(),
+});
+
+export const tarifaClienteUpdateSchema = z.object({
+  id: z.string().min(1, 'id requerido'),
+  descripcion: z.string().min(1).max(200).optional(),
+  productoId: z.string().optional().nullable(),
+  precioEspecial: z.number().positive().max(100_000).optional(),
+  notas: z.string().max(500).optional().nullable(),
+  activa: z.boolean().optional(),
+});
+
+const articuloContenedorSchema = z.object({
+  id: z.number(),
+  tipo: z.enum(['BOBINA', 'TACO', 'GRAPA', 'MAQUINA', 'ESTRELLA', 'OTRO']).default('BOBINA'),
+  referencia: z.string().max(100).optional().nullable(),
+  espesor: z.union([z.string(), z.number()]).optional().nullable(),
+  ancho: z.union([z.string(), z.number()]).optional().nullable(),
+  longitud: z.union([z.string(), z.number()]).optional().nullable(),
+  numRollos: z.union([z.string(), z.number()]).optional().nullable(),
+  precio: z.union([z.string(), z.number()]).optional().nullable(),
+  unidadPrecio: z.string().optional().nullable(),
+});
+
+export const importacionContenedorSchema = z.object({
+  // Numéricos — z.coerce.number() convierte strings a número, elimina parseFloat manual en las rutas
+  tasaCambio: z.coerce.number().positive('Tipo de cambio inválido').max(100),
+  totalBobinasUSD: z.coerce.number().min(0),
+  totalBobinasEUR: z.coerce.number().min(0),
+  totalMetros: z.coerce.number().min(0),
+  suplidos: z.coerce.number().min(0),
+  exentos: z.coerce.number().min(0),
+  sujetos: z.coerce.number().min(0),
+  ivaAduana: z.coerce.number().min(0).default(0),
+  pesoTotalKg: z.coerce.number().min(0).default(0),
+  volumenM3: z.coerce.number().min(0).default(0),
+  gastosRepercutibles: z.coerce.number().min(0),
+  costeProducto: z.coerce.number().min(0),
+  totalDesembolso: z.coerce.number().min(0),
+  // Artículos (JSON stringificado)
+  bobinas: z.string()
+    .min(2, 'Artículos requeridos')
+    .refine(
+      (s) => {
+        try {
+          const arr = JSON.parse(s);
+          if (!Array.isArray(arr) || arr.length === 0) return false;
+          return arr.every(item => articuloContenedorSchema.safeParse(item).success);
+        } catch { return false; }
+      },
+      { message: 'Formato de artículos inválido o estructura incorrecta' }
+    ),
+  descripcion: z.string().max(200).optional().nullable(),
+  // Trazabilidad del pedido (SEC-01 / SEC-02)
+  proveedorId: z.string().uuid('ID de proveedor inválido').optional().nullable(),
+  numFactura: z.string().max(200).optional().nullable(),
+  numContenedor: z.string().max(100).optional().nullable(),
+  estado: z.enum(['PEDIDO', 'TRANSITO', 'ADUANA', 'RECIBIDO', 'BORRADOR']).default('RECIBIDO'),
+  fechaPedido: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha inválido (YYYY-MM-DD)').refine((s) => !isNaN(new Date(s).getTime()), { message: 'Fecha inválida' }).optional().nullable(),
+  fechaLlegada: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha inválido (YYYY-MM-DD)').refine((s) => !isNaN(new Date(s).getTime()), { message: 'Fecha inválida' }).optional().nullable(),
+  // Tracking de contenedor
+  blNumber:       z.string().max(200).optional().nullable(),
+  trackingActivo: z.boolean().optional().default(false),
+});
+
+// ============================================
 // VALIDACIONES PARA PEDIDOS
 // ============================================
 
@@ -49,14 +123,35 @@ const pedidoItemSchema = z.object({
 });
 
 export const pedidoSchema = z.object({
-    clienteId: z.string().uuid('ID de cliente inválido').optional().nullable(),
-    estado: z.enum(['Borrador', 'Pendiente', 'Enviado', 'Completado', 'Cancelado']).optional(),
+    clienteId: z.string().min(1, 'ID de cliente inválido').optional().nullable(),
+    estado: z.enum(['Pendiente', 'Terminado', 'Facturado', 'Cancelado']).optional(),
     items: z.array(pedidoItemSchema).min(1, 'Debe haber al menos un item'),
-    subtotal: z.number().nonnegative('Subtotal no puede ser negativo'),
-    tax: z.number().nonnegative('Tax no puede ser negativo'),
-    total: z.number().nonnegative('Total no puede ser negativo'),
+    subtotal: z.number().nonnegative('Subtotal no puede ser negativo').optional(),
+    tax: z.number().nonnegative('Tax no puede ser negativo').optional(),
+    total: z.number().nonnegative('Total no puede ser negativo').optional(),
     marginId: z.string().uuid().optional().nullable(),
-    notas: z.string().optional().nullable()
+    presupuestoId: z.string().uuid().optional().nullable(),
+    notas: z.string().optional().nullable(),
+    sinFacturacion: z.boolean().optional(),
+    fechaEntrega: z.preprocess(v => (v === '' ? null : v), z.string().datetime({ offset: true }).optional().nullable()),
+});
+
+// ============================================
+// VALIDACIONES PARA ALBARANES
+// ============================================
+
+const albaranItemSchema = z.object({
+    descripcion: z.string().min(1, 'Descripción requerida'),
+    quantity: z.number().int().positive('Cantidad debe ser positiva'),
+    productoId: z.string().uuid().optional().nullable(),
+});
+
+export const albaranSchema = z.object({
+    clienteId: z.string().optional().nullable(),
+    items: z.array(albaranItemSchema).min(1, 'Debe haber al menos un ítem'),
+    notas: z.string().optional().nullable(),
+    valorado: z.boolean().optional().default(false),
+    pedidoId: z.string().uuid().optional().nullable(),
 });
 
 // ============================================
@@ -73,14 +168,15 @@ const presupuestoItemSchema = z.object({
 });
 
 export const presupuestoSchema = z.object({
-    clienteId: z.string().uuid('ID de cliente inválido').optional().nullable(),
+    clienteId: z.string().min(1, 'ID de cliente inválido').optional().nullable(),
     estado: z.enum(['Borrador', 'Enviado', 'Aprobado', 'Rechazado', 'Aceptado']).optional(),
     items: z.array(presupuestoItemSchema).min(1, 'Debe haber al menos un item'),
-    subtotal: z.number().nonnegative('Subtotal no puede ser negativo'),
-    tax: z.number().nonnegative('Tax no puede ser negativo'),
-    total: z.number().nonnegative('Total no puede ser negativo'),
+    subtotal: z.number().nonnegative('Subtotal no puede ser negativo').optional(),
+    tax: z.number().nonnegative('Tax no puede ser negativo').optional(),
+    total: z.number().nonnegative('Total no puede ser negativo').optional(),
     marginId: z.string().uuid().optional().nullable(),
-    notas: z.string().optional().nullable()
+    notas: z.string().optional().nullable(),
+    ultimoRecordatorio: z.string().datetime().optional().nullable(),
 });
 
 // ============================================
@@ -94,15 +190,39 @@ export const productoSchema = z.object({
     largo: z.number().positive().optional().nullable(),
     ancho: z.number().positive().optional().nullable(),
     precioUnitario: z.number().nonnegative('Precio unitario no puede ser negativo'),
+    precioVenta: z.number().nonnegative().optional(),
     pesoUnitario: z.number().nonnegative().optional(),
     costoUnitario: z.number().nonnegative().optional().nullable(),
+    unidadesVendidas: z.number().int().nonnegative().optional(),
     tieneTroquel: z.boolean().optional(),
     color: z.string().optional().nullable(),
+    acabado: z.string().max(100).optional().nullable(),
+    lonas: z.number().int().nonnegative().optional().nullable(),
     fabricanteId: z.string().uuid().optional().nullable(),
     materialId: z.string().uuid().optional().nullable(),
-    precioVentaFab: z.number().nonnegative().optional().nullable(),
-    precioVentaInt: z.number().nonnegative().optional().nullable(),
-    precioVentaFin: z.number().nonnegative().optional().nullable()
+    subfamiliaId: z.string().optional().nullable(),
+    tipo: z.enum(['BANDA', 'CORDON', 'BORDE_ONDULADO', 'ACCESORIO', 'GRAPA']).optional().default('BANDA'),
+    unidad: z.enum(['M2', 'M', 'ML', 'UDS', 'KG', 'PAR']).optional().default('M2'),
+    activo: z.boolean().optional().default(true),
+    descripcion: z.string().max(1000).optional().nullable(),
+    tipoConfeccion: z.enum(['ABIERTA', 'GRAPA', 'VULCANIZADA']).optional().default('ABIERTA'),
+    grapaId: z.number().int().positive().optional().nullable(),
+    tacosConfig: z.string().max(2000).optional().nullable(),
+});
+
+// ============================================
+// VALIDACIONES PARA FAMILIA / SUBFAMILIA
+// ============================================
+
+export const familiaSchema = z.object({
+    nombre: z.string().min(1, 'Nombre requerido').max(100),
+    color: z.string().max(20).optional().nullable(),
+    descripcion: z.string().max(300).optional().nullable(),
+});
+
+export const subfamiliaSchema = z.object({
+    nombre: z.string().min(1, 'Nombre requerido').max(100),
+    familiaId: z.string().min(1),
 });
 
 // ============================================
@@ -111,10 +231,11 @@ export const productoSchema = z.object({
 
 export const clienteSchema = z.object({
     nombre: z.string().min(1, 'Nombre requerido'),
-    email: z.string().email('Email inválido').optional().nullable(),
+    nif: z.string().optional().nullable(),
+    email: z.preprocess(v => (v === '' ? null : v), z.string().email('Email inválido').optional().nullable()),
     telefono: z.string().optional().nullable(),
     direccion: z.string().optional().nullable(),
-    tier: z.enum(['FABRICANTE', 'INTERMEDIARIO', 'FINAL']).optional(),
+    tier: z.preprocess(v => (v === '' ? undefined : v), z.enum(['FABRICANTE', 'INTERMEDIARIO', 'FINAL']).optional().nullable()),
     categoria: z.string().optional().nullable()
 });
 
@@ -127,15 +248,127 @@ export const tarifaMaterialSchema = z.object({
     espesor: z.number().positive('Espesor debe ser positivo'),
     precio: z.number().nonnegative('Precio no puede ser negativo'),
     peso: z.number().nonnegative('Peso no puede ser negativo'),
-    color: z.string().optional().nullable()
+    color: z.string().optional().nullable(),
+    lonas: z.number().int().nonnegative().optional().nullable(),
+    acabado: z.string().max(100).optional().nullable(),
 });
 
 export const reglaMargenSchema = z.object({
-    base: z.string().min(1, 'Base requerida'),
-    multiplicador: z.number().positive('Multiplicador debe ser positivo'),
-    gastoFijo: z.number().nonnegative().optional().nullable(),
+    base: z.string().min(1).optional().nullable(),
+    multiplicador: z.coerce.number().positive('Multiplicador debe ser positivo'),
+    gastoFijo: z.coerce.number().nonnegative().optional().nullable(),
     descripcion: z.string().min(1, 'Descripción requerida'),
-    tierCliente: z.string().optional().nullable()
+    tierCliente: z.string().optional().nullable(),
+});
+
+// ============================================
+// VALIDACIONES PARA GRAPAS
+// ============================================
+
+export const modeloGrapaSchema = z.object({
+  tipo: z.enum(['NORMAL', 'UNA'], { errorMap: () => ({ message: 'tipo debe ser NORMAL o UNA' }) }),
+  nombre: z.string().min(1, 'Nombre requerido').max(50),
+  espesorDesde: z.coerce.number().positive('Espesor desde debe ser positivo'),
+  espesorHasta: z.coerce.number().positive().optional().nullable(),
+  anchosDisponibles: z.array(z.number().positive()).optional().nullable(),
+  precioPor100mm: z.coerce.number().nonnegative('El precio no puede ser negativo').default(0),
+});
+
+export const grapaSchema = z.object({
+    nombre: z.string().min(1, 'Nombre requerido'),
+    fabricante: z.string().optional().nullable(),
+    descripcion: z.string().optional().nullable(),
+    precioMetro: z.coerce.number().nonnegative('Precio por metro no puede ser negativo'),
+});
+
+export const grapaUpdateSchema = z.object({
+    updates: z.array(z.object({
+        id: z.union([z.string().min(1), z.number().int().positive()]),
+        precioMetro: z.coerce.number().nonnegative('Precio por metro no puede ser negativo'),
+    })).min(1, 'Debe haber al menos un update'),
+});
+
+// ============================================
+// VALIDACIONES PARA TACOS
+// ============================================
+
+export const tacoSchema = z.object({
+    tipo: z.enum(['RECTO', 'INCLINADO'], { errorMap: () => ({ message: 'tipo debe ser RECTO o INCLINADO' }) }),
+    altura: z.coerce.number().int().positive('Altura debe ser positiva'),
+    precioMetro: z.coerce.number().nonnegative('Precio por metro no puede ser negativo'),
+});
+
+export const tacoBatchUpdateSchema = z.object({
+    updates: z.array(z.object({
+        id: z.union([z.string().min(1), z.number().int().positive()]),
+        precioMetro: z.coerce.number().nonnegative('Precio por metro no puede ser negativo'),
+    })).min(1, 'Debe haber al menos un update'),
+});
+
+
+// ============================================
+// VALIDACIONES PARA PEDIDOS A PROVEEDORES
+// ============================================
+
+const bobinaProveedorSchema = z.object({
+    referenciaId: z.string().optional().nullable(),
+    cantidad: z.coerce.number().int().positive('Cantidad debe ser positiva').optional(),
+    ancho: z.coerce.number().positive().optional().nullable(),
+    largo: z.coerce.number().positive().optional().nullable(),
+    espesor: z.coerce.number().positive().optional().nullable(),
+    precioMetro: z.coerce.number().nonnegative('Precio por metro no puede ser negativo'),
+});
+
+export const pedidoProveedorSchema = z.object({
+    proveedorId: z.string().min(1, 'Proveedor requerido'),
+    material: z.string().min(1, 'Material requerido'),
+    bobinas: z.array(bobinaProveedorSchema).min(1, 'Debe haber al menos una bobina'),
+    tipo: z.string().optional().nullable(),
+    gastosTotales: z.coerce.number().nonnegative().optional().nullable(),
+    tasaCambio: z.coerce.number().positive().optional().nullable(),
+    notas: z.string().optional().nullable(),
+    numeroFactura: z.string().optional().nullable(),
+    numeroContenedor: z.string().optional().nullable(),
+    naviera: z.string().optional().nullable(),
+    fechaLlegadaEstimada: z.preprocess(v => (v === '' ? null : v), z.string().datetime({ offset: true }).optional().nullable()),
+});
+
+// ============================================
+// VALIDACIONES PARA FABRICANTES Y PROVEEDORES
+// ============================================
+
+export const fabricanteSchema = z.object({
+  nombre: z.string().min(1, 'Nombre requerido').max(200),
+});
+
+export const proveedorSchema = z.object({
+  nombre: z.string().min(1, 'Nombre requerido').max(200),
+  email: z.string().max(200).optional().nullable(),
+  telefono: z.string().max(50).optional().nullable(),
+  direccion: z.string().max(500).optional().nullable(),
+});
+
+// ============================================
+// VALIDACIONES PARA TARIFAS DE ROLLO
+// ============================================
+
+export const tarifaRolloSchema = z.object({
+  material: z.string().min(1, 'Material requerido').max(100),
+  espesor: z.coerce.number().positive('Espesor debe ser positivo'),
+  ancho: z.coerce.number().positive().optional().nullable(),
+  color: z.string().max(100).optional().nullable(),
+  metrajeMinimo: z.coerce.number().positive().optional().default(10),
+  precioBase: z.coerce.number().nonnegative('Precio no puede ser negativo'),
+  peso: z.coerce.number().nonnegative('Peso no puede ser negativo'),
+});
+
+export const tarifaRolloUpdateSchema = z.object({
+  metrajeMinimo: z.coerce.number().positive().optional(),
+  precioBase: z.coerce.number().nonnegative().optional(),
+  peso: z.coerce.number().nonnegative().optional(),
+  ancho: z.coerce.number().positive().optional().nullable(),
+  stockMetros: z.coerce.number().nonnegative().optional(),
+  stockMinimo: z.coerce.number().nonnegative().optional().nullable(),
 });
 
 // ============================================
@@ -157,7 +390,7 @@ export function validateData(schema, data) {
 
     return {
         success: false,
-        errors: result.error.errors.map(err => ({
+        errors: result.error.issues.map(err => ({
             field: err.path.join('.'),
             message: err.message
         }))

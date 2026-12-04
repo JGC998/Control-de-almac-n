@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
-import { Calculator, Download, Trash2, FileText, ClipboardList } from 'lucide-react';
+import { Calculator, Download, Trash2, ClipboardList } from 'lucide-react';
 import { formatCurrency, formatWeight } from '@/utils/utilidades';
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -31,7 +31,6 @@ export default function CalculadoraBandasPage() {
                 reader.readAsDataURL(blob);
             });
         } catch (e) {
-            console.warn("No se pudo cargar el logo:", e);
             return null;
         }
     };
@@ -41,8 +40,8 @@ export default function CalculadoraBandasPage() {
         const doc = new jsPDF();
 
         // --- CONFIG ---
-        const COMPANY_ADDRESS = 'C. La Jarra, 41, 14540 La Rambla, Córdoba';
-        const COMPANY_PHONE = '957 68 28 19';
+        const COMPANY_ADDRESS = '';
+        const COMPANY_PHONE = '';
         const isTaller = type === 'TALLER';
         const title = isTaller ? "ORDEN DE TRABAJO - TALLER" : "PRESUPUESTO BANDAS";
         const filename = isTaller ? `orden_taller_${Date.now()}.pdf` : `presupuesto_bandas_${Date.now()}.pdf`;
@@ -123,8 +122,7 @@ export default function CalculadoraBandasPage() {
 
         if (!isTaller) {
             doc.setFontSize(10);
-            const subtotal = totales.precio; // Asumimos que precioTotal ya incluye todo para simplicidad en calculadora
-            // Nota: En calculadora, el precioTotal es final (con IVA o sin IVA segun logica). 
+            // Nota: En calculadora, el precioTotal es final (con IVA o sin IVA segun logica).
             // Asumiremos que es BASE IMPONIBLE para seguir logica CRM o TOTAL. 
             // Para simplificar y dado que es borrador:
 
@@ -154,6 +152,7 @@ export default function CalculadoraBandasPage() {
                 <div className="tabs tabs-boxed">
                     <Link href="/calculadora" className="tab">Piezas (m²)</Link>
                     <Link href="/calculadora/bandas" className="tab tab-active">Bandas PVC</Link>
+                    <Link href="/calculadora/metrajes" className="tab">Metrajes</Link>
                 </div>
 
                 <div className="flex gap-2">

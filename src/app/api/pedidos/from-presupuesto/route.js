@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
+import { logApiError } from '@/lib/logger';
 import { db } from '@/lib/db';
 import { revalidatePath } from 'next/cache';
 import { getNextNumber } from '@/lib/sequence';
@@ -12,6 +13,10 @@ export async function POST(request) {
       return NextResponse.json({ message: 'Se requiere presupuestoId' }, { status: 400 });
     }
 
+    // BUG-07: getNextNumber debe llamarse FUERA de la transacción para evitar
+    // SQLITE_BUSY en dev y deadlocks en MySQL (secuencia usa su propio upsert atómico).
+    const newOrderNumber = await getNextNumber('pedido');
+
     // Usamos una transacción para asegurar que ambas operaciones (crear pedido y actualizar presupuesto)
     // ocurran correctamente o fallen juntas.
     const newPedido = await db.$transaction(async (tx) => {
@@ -22,26 +27,36 @@ export async function POST(request) {
       });
 
       if (!quote) {
-        throw new Error('Presupuesto no encontrado');
+        throw Object.assign(new Error('Presupuesto no encontrado'), { status: 404 });
       }
 
-      if (quote.estado === 'Aceptado') {
-        throw new Error('Este presupuesto ya ha sido aceptado y convertido en pedido');
+      const ESTADOS_CONVERTIBLES = ['Borrador', 'Enviado'];
+      if (!ESTADOS_CONVERTIBLES.includes(quote.estado)) {
+        throw Object.assign(
+          new Error(`No se puede convertir un presupuesto en estado '${quote.estado}'`),
+          { status: 422 }
+        );
       }
 
-      // 2. Generar un nuevo número de pedido.
-      const newOrderNumber = await getNextNumber('pedido');
-      // Eliminamos la llamada a calculateTotalsBackend y usamos los totales almacenados en el quote (ya correctos)
+      // Actualización atómica para evitar TOCTOU (doble click / dos pestañas).
+      // Usamos `in` en lugar de `notIn` para que 'Aceptado' no pase el guard y no se duplique el pedido.
+      const marcado = await tx.presupuesto.updateMany({
+        where: { id: presupuestoId, estado: { in: ['Borrador', 'Enviado'] } },
+        data: { estado: 'Aceptado' },
+      });
+      if (marcado.count === 0) {
+        throw Object.assign(new Error('Este presupuesto ya ha sido aceptado y convertido en pedido'), { status: 409 });
+      }
 
       // 3. Crear el nuevo pedido copiando los datos
       const createdPedido = await tx.pedido.create({
         data: {
           numero: newOrderNumber,
           fechaCreacion: new Date().toISOString(),
-          estado: 'Pendiente', // Estado inicial del pedido
+          estado: 'Pendiente',
 
-          // FIX #1: Usar connect para la relación cliente
-          cliente: { connect: { id: quote.clienteId } },
+          // BUG-01: si el presupuesto no tiene cliente, no intentar connect con id null
+          ...(quote.clienteId ? { cliente: { connect: { id: quote.clienteId } } } : {}),
 
           // Se traspasan las notas del presupuesto al pedido
           notas: quote.notas,
@@ -60,16 +75,13 @@ export async function POST(request) {
               unitPrice: item.unitPrice,
               pesoUnitario: item.pesoUnitario,
               productoId: item.productoId,
+              detallesTecnicos: item.detallesTecnicos ?? null,
             })),
           },
         },
       });
 
-      // 4. Actualizar el estado del presupuesto
-      await tx.presupuesto.update({
-        where: { id: presupuestoId },
-        data: { estado: 'Aceptado' },
-      });
+      // 4. Estado ya actualizado atómicamente arriba (BUG-10)
 
       return createdPedido;
     });
@@ -80,9 +92,11 @@ export async function POST(request) {
     return NextResponse.json(newPedido, { status: 201 });
 
   } catch (error) {
-    console.error('Error al convertir presupuesto a pedido:', error);
-    // Los errores sin `code` son los que lanzamos nosotros (mensajes de negocio seguros)
-    const msg = !error.code && error.message ? error.message : 'Error interno';
-    return NextResponse.json({ message: msg }, { status: 500 });
+    // Errores de negocio con status explícito (404, 409…)
+    if (error.status && !error.code) {
+      return NextResponse.json({ message: error.message }, { status: error.status });
+    }
+    logApiError(error, 'Error al convertir presupuesto a pedido:');
+    return NextResponse.json({ message: 'Error interno' }, { status: 500 });
   }
 }

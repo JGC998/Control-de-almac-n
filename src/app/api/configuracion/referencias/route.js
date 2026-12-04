@@ -1,49 +1,77 @@
-import { NextResponse } from 'next/server';
-import { db } from '@/lib/db'; 
+﻿import { NextResponse } from 'next/server';
+import { logApiError } from '@/lib/logger';
+import { db } from '@/lib/db';
+import { z } from 'zod';
+
+const refSchema = z.object({
+  referencia: z.string().min(1, 'Nombre requerido').max(200),
+  ancho: z.coerce.number().positive().optional().nullable(),
+  lonas: z.coerce.number().positive().optional().nullable(),
+  espesoreGoma: z.coerce.number().positive().optional().nullable(),
+  pesoPorMetroLineal: z.coerce.number().positive().optional().nullable(),
+});
 
 export const dynamic = 'force-dynamic';
 
-// Función para obtener un número de forma segura o null si es inválido/vacío
-const getSafeNumber = (value) => {
-    if (value === null || value === undefined || value === '') {
-        return null;
-    }
-    const num = parseFloat(value);
-    return isNaN(num) ? null : num;
-};
 
-export async function GET() {
+export async function GET(request) {
   try {
+    const { searchParams } = new URL(request.url);
+    const q = searchParams.get('q')?.trim() || '';
+
+    const espesorParam = searchParams.get('espesor');
+    const espesorFilter = espesorParam ? parseFloat(espesorParam) : null;
+
+    const where = {};
+    if (q) {
+      where.OR = [
+        { referencia: { contains: q } },
+        { nombre: { contains: q } },
+      ];
+    }
+    if (espesorFilter !== null && !isNaN(espesorFilter)) {
+      where.espesoreGoma = espesorFilter;
+    }
+
     const referencias = await db.referenciaBobina.findMany({
-      orderBy: { referencia: 'asc' }, 
+      where: Object.keys(where).length ? where : undefined,
+      orderBy: { referencia: 'asc' },
+      take: 2000,
     });
     return NextResponse.json(referencias);
   } catch (error) {
-    console.error('Error fetching referencias bobina:', error);
+    logApiError(error, 'Error fetching referencias bobina:');
     return NextResponse.json({ error: 'Error fetching referencias bobina' }, { status: 500 });
   }
 }
 
 export async function POST(request) {
-  const data = await request.json();
   try {
-    // CORRECCIÓN: Usar data.nombre (lo que envía el formulario)
-    if (!data.nombre) {
-      return NextResponse.json({ error: 'El nombre de la Referencia de Bobina es requerido.' }, { status: 400 });
+    const data = await request.json();
+    const refValue = data.referencia || data.nombre;
+    const parsed = refSchema.safeParse({
+      referencia: refValue,
+      ancho: data.ancho,
+      lonas: data.lonas,
+      espesoreGoma: data.espesoreGoma,
+      pesoPorMetroLineal: data.pesoPorMetroLineal,
+    });
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
     }
 
     const newRef = await db.referenciaBobina.create({
       data: {
-        // MAPEAR: 'nombre' del form a 'referencia' del modelo
-        referencia: data.nombre, 
-        ancho: getSafeNumber(data.ancho),
-        lonas: getSafeNumber(data.lonas),
-        pesoPorMetroLineal: getSafeNumber(data.pesoPorMetroLineal),
+        referencia: parsed.data.referencia,
+        ancho: parsed.data.ancho ?? null,
+        lonas: parsed.data.lonas ?? null,
+        espesoreGoma: parsed.data.espesoreGoma ?? null,
+        pesoPorMetroLineal: parsed.data.pesoPorMetroLineal ?? null,
       },
     });
     return NextResponse.json(newRef, { status: 201 });
   } catch (error) {
-    console.error('Error creating referencia bobina:', error);
+    logApiError(error, 'Error creating referencia bobina:');
     // P2002 para Clave Compuesta
     if (error.code === 'P2002') {
         return NextResponse.json({ 
@@ -55,24 +83,30 @@ export async function POST(request) {
 }
 
 export async function PUT(request) {
-  const { id, ...data } = await request.json();
   try {
+    const { id, ...raw } = await request.json();
     if (!id) {
       return NextResponse.json({ error: 'ID de Referencia de Bobina requerido para actualizar.' }, { status: 400 });
     }
+    const parsed = refSchema.safeParse(raw);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
+    }
+    const data = parsed.data;
 
     const updatedRef = await db.referenciaBobina.update({
       where: { id: id },
       data: {
-        referencia: data.referencia, 
-        ancho: getSafeNumber(data.ancho),
-        lonas: getSafeNumber(data.lonas),
-        pesoPorMetroLineal: getSafeNumber(data.pesoPorMetroLineal),
+        referencia: data.referencia,
+        ancho: data.ancho ?? null,
+        lonas: data.lonas ?? null,
+        espesoreGoma: data.espesoreGoma ?? null,
+        pesoPorMetroLineal: data.pesoPorMetroLineal ?? null,
       },
     });
     return NextResponse.json(updatedRef);
   } catch (error) {
-    console.error('Error updating referencia bobina:', error);
+    logApiError(error, 'Error updating referencia bobina:');
     // CORRECCIÓN CLAVE: Capturar P2002 para las actualizaciones
     if (error.code === 'P2002') {
         return NextResponse.json({ 
@@ -87,8 +121,8 @@ export async function PUT(request) {
 }
 
 export async function DELETE(request) {
-  const { id } = await request.json();
   try {
+    const { id } = await request.json();
     if (!id) {
       return NextResponse.json({ error: 'ID de Referencia de Bobina requerido para eliminar.' }, { status: 400 });
     }
@@ -98,7 +132,7 @@ export async function DELETE(request) {
     });
     return NextResponse.json({ message: 'Referencia de Bobina eliminada.' });
   } catch (error) {
-    console.error('Error deleting referencia bobina:', error);
+    logApiError(error, 'Error deleting referencia bobina:');
     if (error.code === 'P2003') {
       return NextResponse.json({ 
         error: 'No se puede eliminar esta referencia porque está siendo utilizada en un pedido de proveedor (FK Constraint). Debe eliminar o modificar el pedido de proveedor primero.', 

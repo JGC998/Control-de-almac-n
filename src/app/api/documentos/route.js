@@ -1,7 +1,9 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
+import { logApiError } from '@/lib/logger';
 import { db } from '@/lib/db';
 import { promises as fs } from 'fs';
 import path from 'path';
+import { randomUUID } from 'crypto';
 import Formidable from 'formidable';
 import { Readable } from 'stream';
 
@@ -35,7 +37,7 @@ function convertWebStreamToNodeStream(webStream) {
 async function parseForm(request) {
   return new Promise((resolve, reject) => {
     // Configuración de formidable: Guardar archivos en la carpeta temporal por defecto.
-    const form = Formidable({});
+    const form = Formidable({ maxFileSize: 20 * 1024 * 1024 }); // 20 MB
 
     const nodeStream = convertWebStreamToNodeStream(request.body);
 
@@ -95,11 +97,12 @@ export async function GET(request) {
         },
       },
       orderBy: { fechaSubida: 'desc' },
+      take: 500,
     });
 
     return NextResponse.json(documentos);
   } catch (error) {
-    console.error('Error al obtener documentos:', error);
+    logApiError(error, 'Error al obtener documentos:');
     return NextResponse.json({ message: 'Error al obtener documentos' }, { status: 500 });
   }
 }
@@ -127,9 +130,21 @@ export async function POST(request) {
       return NextResponse.json({ message: 'Tipo, Referencia y Archivo son requeridos.' }, { status: 400 });
     }
 
-    const originalFileName = uploadedFile.originalFilename;
-    const rutaArchivo = `/planos/${originalFileName}`; // Ruta para guardar en DB
-    const targetPath = path.join(process.cwd(), 'public', 'planos', originalFileName);
+    const ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+    if (!ALLOWED_MIME_TYPES.includes(uploadedFile.mimetype)) {
+      return NextResponse.json(
+        { message: 'Tipo de archivo no permitido. Solo se aceptan PDF, JPEG, PNG o WebP.' },
+        { status: 415 }
+      );
+    }
+
+    // SEC-03: usar UUID para evitar colisiones y sobrescrituras silenciosas
+    const ALLOWED_EXTS = ['.pdf', '.jpg', '.jpeg', '.png', '.webp'];
+    const rawExt = path.extname(uploadedFile.originalFilename || '').toLowerCase();
+    const safeExt = ALLOWED_EXTS.includes(rawExt) ? rawExt : '.bin';
+    const safeFileName = `${randomUUID()}${safeExt}`;
+    const rutaArchivo = `/planos/${safeFileName}`;
+    const targetPath = path.join(process.cwd(), 'public', 'planos', safeFileName);
 
     // Mover el archivo del temporal al directorio público (usando copyFile)
     await fs.mkdir(path.dirname(targetPath), { recursive: true });
@@ -151,32 +166,11 @@ export async function POST(request) {
 
     return NextResponse.json(nuevoDocumento, { status: 201 });
   } catch (error) {
-    console.error('Error al crear el documento (Subida):', error);
+    logApiError(error, 'Error al crear el documento (Subida):');
     if (error.code === 'P2002') {
       return NextResponse.json({ message: 'Ya existe un documento con la misma Referencia y Ruta de Archivo.' }, { status: 409 });
     }
 
     return NextResponse.json({ message: "Error en la subida y registro del documento" }, { status: 500 });
-  }
-}
-
-
-// DELETE /api/documentos (Implementación base)
-export async function DELETE(request) {
-  try {
-    const { id } = await request.json(); // Esperamos el ID para la eliminación
-
-    if (!id) {
-      return NextResponse.json({ message: 'ID del documento requerido.' }, { status: 400 });
-    }
-
-    // La lógica de borrado del archivo físico debe estar en 
-    // /api/documentos/[id]/route.js (DELETE) para mayor seguridad y mejor patrón REST.
-
-    return NextResponse.json({ message: 'DELETE a /api/documentos/route.js no implementado. Use /api/documentos/[id]' }, { status: 405 });
-
-  } catch (error) {
-    console.error('Error en DELETE /api/documentos:', error);
-    return NextResponse.json({ message: 'Error en la solicitud de eliminación.' }, { status: 500 });
   }
 }

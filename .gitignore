@@ -1,23 +1,69 @@
-# Excluir dependencias de Node
+# Dependencias
 node_modules/
 
-# Excluir la carpeta de caché y build de Next.js
+# Build y caché de Next.js
 .next/
 
-# Excluir logs y otros archivos temporales
+# Logs
 *.log
 
-# Excluir variables de entorno locales
-.env.local
-
-/src/generated/prisma
+# Variables de entorno (contienen credenciales)
 .env
-prisma/dev.db
+.env.local
+.env*.local
 
+# Prisma
+/src/generated/prisma
 
-# Ignorar bases de datos y backups
+# Bases de datos y backups — NINGÚN archivo .db se commitea al repo.
+# Usa `npm run seed:mock` para regenerar datos de desarrollo ficticios.
 *.db
 *.db-journal
 *.sqlite
 *.sqlite3
 /backups/
+
+# ── Datos sensibles ─────────────────────────────────────────────────────────
+# Datos operativos: clientes, pedidos, presupuestos, precios, márgenes, etc.
+src/data/
+
+# Exportaciones de configuración: tarifas, márgenes, transporte…
+data/configuracion/
+
+# JSONs de migración con datos reales
+data/src/
+
+# Backups SQL de la base de datos
+data/*.sql
+
+# Configuración local del editor / IA
+.claude/
+
+# PDFs generados de pedidos y simulaciones (no son activos estáticos)
+public/planos/*.pdf
+public/planos/*.PDF
+
+ideas.txt
+PENDIENTE.md
+documentacionVerifactu.md
+
+# Archivos de referencia de APIs externas
+*.yaml
+*.yml
+!.github/**/*.yml
+apiterminal49.md
+
+# ── Seed files con datos de negocio privados ────────────────────────────────
+# seed-dev.js y seed-mock.js son OK (datos ficticios aleatorios)
+prisma/seed.js
+prisma/seed-production.js
+prisma/seed-logistica.js
+prisma/seed-tarifas-logistica.js
+prisma/seed-tacos.js
+
+productos_2026-07-20.csv
+
+almacen_db_20260721_2105.sql
+
+/parteAgencia
+/12-11-26,09_20,4TREYFAC

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { logApiError } from '@/lib/logger';
 import { db } from '@/lib/db';
 import { promises as fs } from 'fs';
 import path from 'path';
@@ -28,14 +29,21 @@ export async function DELETE(request, { params }) {
       return NextResponse.json({ message: 'Documento no encontrado' }, { status: 404 });
     }
 
-    // 2. Eliminar el registro de la base de datos
-    await db.documento.delete({
-      where: { id: id },
-    });
-
-    // 3. Eliminar el archivo físico del disco (si existe)
+    // 2. Validar ruta ANTES de eliminar de BD (evitar estado inconsistente)
     if (documento.rutaArchivo) {
-      // La ruta se guarda como /planos/nombre.pdf, necesitamos el path completo.
+      const filePath = path.join(process.cwd(), 'public', documento.rutaArchivo);
+      const allowedBase = path.join(process.cwd(), 'public', 'planos');
+      if (!filePath.startsWith(allowedBase) || documento.rutaArchivo.includes('..')) {
+        logApiError(new Error(`Path traversal bloqueado: ${documento.rutaArchivo}`), 'DOC-DELETE');
+        return NextResponse.json({ message: 'Ruta de archivo inválida' }, { status: 400 });
+      }
+    }
+
+    // 3. Eliminar registro de BD
+    await db.documento.delete({ where: { id: id } });
+
+    // 4. Eliminar archivo físico (si existe)
+    if (documento.rutaArchivo) {
       const filePath = path.join(process.cwd(), 'public', documento.rutaArchivo);
       try {
         await fs.unlink(filePath);
@@ -44,7 +52,7 @@ export async function DELETE(request, { params }) {
         // Manejar error EXDEV si fuera necesario, pero en este caso es un unlink simple.
         // Ignoramos el error si el archivo no existe (ENOENT), ya que el objetivo es que no esté.
         if (fileError.code !== 'ENOENT') {
-          console.error(`[DOC-DELETE] Error al eliminar archivo físico: ${fileError.message}`);
+          logApiError(fileError, 'DOC-DELETE archivo físico');
           // Podrías lanzar un error 500 aquí si el borrado del archivo es CRÍTICO.
         }
       }
@@ -87,6 +95,12 @@ export async function PUT(request, { params }) {
 
     if (!getSafeString(tipo) || !getSafeString(referencia) || !getSafeString(rutaArchivo)) {
       return NextResponse.json({ message: 'Tipo, Referencia y Ruta del Archivo son requeridos.' }, { status: 400 });
+    }
+
+    // SEC — Prevenir path traversal: la ruta debe ser relativa a /planos/
+    const rutaSegura = getSafeString(rutaArchivo);
+    if (!rutaSegura.startsWith('/planos/') || rutaSegura.includes('..')) {
+      return NextResponse.json({ message: 'Ruta de archivo inválida.' }, { status: 400 });
     }
 
     const updatedDocumento = await db.documento.update({

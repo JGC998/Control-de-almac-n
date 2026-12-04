@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
+import { logApiError } from '@/lib/logger';
 import { db } from '@/lib/db';
 import { revalidatePath } from 'next/cache';
 import { productoSchema } from '@/lib/validations';
@@ -13,23 +14,39 @@ export async function GET(request) {
     const pageParam = searchParams.get('page');
     const limitParam = searchParams.get('limit');
 
+    const subfamiliaId = searchParams.get('subfamiliaId');
+    const familiaId = searchParams.get('familiaId');
+    const soloAccesorios = searchParams.get('soloAccesorios') === 'true';
+    const activoParam    = searchParams.get('activo'); // 'true' | 'false' | null (todos)
+
     const whereClause = {};
+    if (soloAccesorios) {
+      whereClause.tipo = { not: 'BANDA' };
+    }
+    if (activoParam === 'true')  whereClause.activo = true;
+    if (activoParam === 'false') whereClause.activo = false;
     if (nombre) {
-      whereClause.nombre = { contains: nombre, mode: 'insensitive' };
+      whereClause.nombre = { contains: nombre };
+    }
+    if (subfamiliaId) {
+      whereClause.subfamiliaId = subfamiliaId;
+    }
+    if (familiaId) {
+      whereClause.subfamilia = { familiaId };
     }
 
     // Búsqueda general
     if (q) {
       whereClause.OR = [
-        { nombre: { contains: q, mode: 'insensitive' } },
-        { referenciaFabricante: { contains: q, mode: 'insensitive' } },
+        { nombre: { contains: q } },
+        { referenciaFabricante: { contains: q } },
       ];
     }
 
     // Comportamiento paginado si se solicitan parámetros
     if (pageParam || limitParam) {
-      const page = parseInt(pageParam || '1');
-      const limit = parseInt(limitParam || '50');
+      const page  = Math.max(1, parseInt(pageParam  || '1',  10) || 1);
+      const limit = Math.min(500, Math.max(1, parseInt(limitParam || '50', 10) || 50));
       const skip = (page - 1) * limit;
 
       const [productos, total] = await Promise.all([
@@ -41,20 +58,18 @@ export async function GET(request) {
           include: {
             fabricante: true,
             material: true,
+            subfamilia: { include: { familia: true } },
           },
         }),
         db.producto.count({ where: whereClause })
       ]);
 
-      // Serializar para JSON (convertir Decimals a números)
-      const productosSerializados = productos.map(p => ({
+      // Serializar para JSON (convertir Decimals a números); costoUnitario excluido (SEC-09)
+      const productosSerializados = productos.map(({ costoUnitario: _omit, ...p }) => ({
         ...p,
         precioUnitario: p.precioUnitario ? Number(p.precioUnitario) : 0,
+        precioVenta: p.precioVenta ? Number(p.precioVenta) : 0,
         pesoUnitario: p.pesoUnitario ? Number(p.pesoUnitario) : 0,
-        costoUnitario: p.costoUnitario ? Number(p.costoUnitario) : 0,
-        precioVentaFab: p.precioVentaFab ? Number(p.precioVentaFab) : 0,
-        precioVentaInt: p.precioVentaInt ? Number(p.precioVentaInt) : 0,
-        precioVentaFin: p.precioVentaFin ? Number(p.precioVentaFin) : 0,
         espesor: p.espesor ? Number(p.espesor) : null,
         largo: p.largo ? Number(p.largo) : null,
         ancho: p.ancho ? Number(p.ancho) : null,
@@ -66,26 +81,24 @@ export async function GET(request) {
       });
     }
 
-    // Comportamiento legado: cap de seguridad para evitar full-table scans
+    // Comportamiento legado: cap de seguridad a 1000
     const productos = await db.producto.findMany({
       where: whereClause,
-      take: 500,
+      take: 1000,
       orderBy: { nombre: 'asc' },
       include: {
         fabricante: true,
         material: true,
+        subfamilia: { include: { familia: true } },
       },
     });
 
-    // Serializar para JSON
-    const productosSerializados = productos.map(p => ({
+    // Serializar para JSON; costoUnitario excluido (SEC-09)
+    const productosSerializados = productos.map(({ costoUnitario: _omit, ...p }) => ({
       ...p,
       precioUnitario: p.precioUnitario ? Number(p.precioUnitario) : 0,
+      precioVenta: p.precioVenta ? Number(p.precioVenta) : 0,
       pesoUnitario: p.pesoUnitario ? Number(p.pesoUnitario) : 0,
-      costoUnitario: p.costoUnitario ? Number(p.costoUnitario) : 0,
-      precioVentaFab: p.precioVentaFab ? Number(p.precioVentaFab) : 0,
-      precioVentaInt: p.precioVentaInt ? Number(p.precioVentaInt) : 0,
-      precioVentaFin: p.precioVentaFin ? Number(p.precioVentaFin) : 0,
       espesor: p.espesor ? Number(p.espesor) : null,
       largo: p.largo ? Number(p.largo) : null,
       ancho: p.ancho ? Number(p.ancho) : null,
@@ -93,7 +106,7 @@ export async function GET(request) {
 
     return NextResponse.json(productosSerializados);
   } catch (error) {
-    console.error('Error al obtener productos:', error);
+    logApiError(error, 'Error al obtener productos:');
     return NextResponse.json({ message: 'Error al obtener productos' }, { status: 500 });
   }
 }
@@ -115,28 +128,38 @@ export async function POST(request) {
     const nuevoProducto = await db.producto.create({
       data: {
         nombre: d.nombre,
+        tipo: d.tipo ?? 'BANDA',
+        unidad: d.unidad ?? 'M2',
+        activo: d.activo ?? true,
+        descripcion: d.descripcion ?? null,
         referenciaFabricante: d.referenciaFabricante ?? null,
         espesor: d.espesor ?? null,
         largo: d.largo ?? null,
         ancho: d.ancho ?? null,
         precioUnitario: d.precioUnitario,
+        precioVenta: d.precioVenta ?? d.precioUnitario,
         pesoUnitario: d.pesoUnitario ?? 0,
         costoUnitario: d.costoUnitario ?? null,
+        unidadesVendidas: d.unidadesVendidas ?? 0,
         tieneTroquel: d.tieneTroquel ?? false,
         color: d.color ?? null,
+        acabado: d.acabado ?? null,
+        lonas: d.lonas ?? null,
         fabricanteId: d.fabricanteId ?? null,
         materialId: d.materialId ?? null,
-        precioVentaFab: d.precioVentaFab ?? 0,
-        precioVentaInt: d.precioVentaInt ?? 0,
-        precioVentaFin: d.precioVentaFin ?? 0,
+        subfamiliaId: d.subfamiliaId ?? null,
+        tipoConfeccion: d.tipoConfeccion ?? 'ABIERTA',
+        grapaId: d.grapaId ?? null,
+        tacosConfig: d.tacosConfig ?? null,
       },
     });
 
     await logCreate('Producto', nuevoProducto.id, nuevoProducto, 'Admin');
     revalidatePath('/gestion/productos');
-    return NextResponse.json(nuevoProducto, { status: 201 });
+    const { costoUnitario: _c, ...nuevoProductoSafe } = nuevoProducto;
+    return NextResponse.json(nuevoProductoSafe, { status: 201 });
   } catch (error) {
-    console.error('Error al crear el producto:', error);
+    logApiError(error, 'Error al crear el producto:');
     return NextResponse.json({ message: 'Error al crear el producto' }, { status: 500 });
   }
 }

@@ -23,12 +23,12 @@ const ResultItem = ({ item, onClick }) => {
       break;
     case 'pedido':
       icon = <Package className="w-4 h-4 text-purple-500" />;
-      typeText = `Pedido ${item.numero}`;
+      typeText = 'Pedido';
       path = `/pedidos/${item.id}`;
       break;
     case 'presupuesto':
       icon = <FileText className="w-4 h-4 text-yellow-500" />;
-      typeText = `Presupuesto ${item.numero}`;
+      typeText = 'Presupuesto';
       path = `/presupuestos/${item.id}`;
       break;
     default:
@@ -37,12 +37,17 @@ const ResultItem = ({ item, onClick }) => {
 
   return (
     <li>
-      <Link href={path} onClick={onClick} className="flex items-center justify-between p-2 hover:bg-base-200">
-        <div className="flex items-center">
+      <Link href={path} onClick={onClick} className="flex items-center justify-between p-2 hover:bg-base-200 gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           {icon}
-          <span className="ml-2 font-medium">{item.nombre || item.numero}</span>
+          <div className="min-w-0">
+            <div className="font-medium truncate">{item.nombre || item.numero}</div>
+            {item.clienteNombre && (
+              <div className="text-xs text-base-content/50 truncate">{item.clienteNombre}</div>
+            )}
+          </div>
         </div>
-        <span className="badge badge-sm badge-outline">{typeText}</span>
+        <span className="badge badge-sm badge-outline shrink-0">{typeText}</span>
       </Link>
     </li>
   );
@@ -102,39 +107,33 @@ export default function BarraBusqueda() {
   };
 
   return (
-    // Utilizamos el patrón 'dropdown' de DaisyUI
-    <form onSubmit={handleSearchSubmit} className="dropdown dropdown-bottom dropdown-end w-full" ref={dropdownRef}>
-      <div className="form-control w-full">
-        <div className="input-group w-full">
-          <input
-            type="text"
-            placeholder="Buscar cliente, pedido..."
-            className="input input-bordered w-full"
-            value={query}
-            onChange={handleSearchChange}
-            // 'tabIndex' es necesario para que el div se comporte como el botón del dropdown
-            tabIndex={0}
-          />
-          <button type="submit" className="btn btn-square btn-primary">
-            <Search />
-          </button>
-        </div>
+    <form onSubmit={handleSearchSubmit} className="relative w-full" ref={dropdownRef}>
+      <div className="join w-full">
+        <input
+          type="text"
+          placeholder="Buscar cliente, pedido..."
+          className="input input-bordered input-sm join-item w-full"
+          value={query}
+          onChange={handleSearchChange}
+          tabIndex={0}
+        />
+        <button type="submit" className="btn btn-sm btn-primary join-item px-3">
+          <Search className="w-4 h-4" />
+        </button>
       </div>
 
-      {/* Contenido del Dropdown (Resultados) */}
       {isDropdownOpen && (
-        <ul tabIndex={0} className="dropdown-content z-10 menu p-2 shadow bg-base-100 rounded-box w-full max-w-md mt-1">
+        <ul className="absolute top-full left-0 right-0 z-50 mt-1 bg-base-100 border border-base-300 rounded-box shadow-xl p-1 min-w-72">
           {isLoading ? (
-            <div className="p-4 text-center">
-              <span className="loading loading-spinner loading-sm"></span>
-            </div>
+            <li className="p-4 text-center">
+              <span className="loading loading-spinner loading-sm" />
+            </li>
+          ) : results?.length === 0 ? (
+            <li className="p-3 text-sm text-base-content/50 text-center">Sin resultados para &quot;{query}&quot;</li>
           ) : (
-            results?.map((item, index) => (
-              <ResultItem key={index} item={item} onClick={handleItemClick} />
+            results?.map((item) => (
+              <ResultItem key={`${item.type}-${item.id}`} item={item} onClick={handleItemClick} />
             ))
-          )}
-          {results?.length === 0 && (
-            <li className="p-2 text-sm text-gray-500">No hay coincidencias.</li>
           )}
         </ul>
       )}

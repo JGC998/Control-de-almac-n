@@ -1,5 +1,19 @@
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
+import { logApiError } from '@/lib/logger';
+
+/**
+ * Formatea un número con separadores de miles y decimales en español.
+ * 34080.64 → "34.080,64"
+ * @param {number} v - Valor a formatear
+ * @param {number} dec - Decimales (por defecto 2)
+ */
+export function fmtNum(v, dec = 2) {
+  const num = typeof v === 'number' ? v : parseFloat(v) || 0;
+  return isFinite(num)
+    ? num.toLocaleString('es-ES', { minimumFractionDigits: dec, maximumFractionDigits: dec })
+    : (0).toLocaleString('es-ES', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+}
 
 // Formatea un número como moneda (Euros en este caso)
 export function formatCurrency(amount) {
@@ -23,19 +37,16 @@ export function formatWeight(amount) {
 export const manejarErrorApi = (error) => {
   // 400 Bad Request: Errores de validación de datos (p. ej., campos requeridos faltantes)
   if (error instanceof Prisma.PrismaClientValidationError) {
-    console.error("Validation Error:", error.message);
+    logApiError(error, 'manejarErrorApi:validation');
     return NextResponse.json({ error: "Datos de entrada inválidos." }, { status: 400 });
   }
-  // 409 Conflict: Duplicados (p. ej., Unique Constraint)
-  if (error.code === 'P2002') { 
+  if (error.code === 'P2002') {
     return NextResponse.json({ error: "El registro ya existe (valor único duplicado)." }, { status: 409 });
   }
-  // 404 Not Found (ej. intentar actualizar un registro inexistente)
   if (error.code === 'P2025') {
     return NextResponse.json({ error: "Registro no encontrado." }, { status: 404 });
   }
 
-  // 500 Internal Server Error (otros errores no controlados)
-  console.error("Unhandled API Error:", error);
-  return NextResponse.json({ error: "Error interno del servidor. Consulte logs." }, { status: 500 });
+  logApiError(error, 'manejarErrorApi:unhandled');
+  return NextResponse.json({ error: "Error interno del servidor." }, { status: 500 });
 };

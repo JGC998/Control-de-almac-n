@@ -3,9 +3,45 @@
 /* @plugin "daisyui"; */
 
 @plugin "daisyui" {
-  /* themes: light --default, dark --prefersdark, cupcake, retro; */
-  /* exclude: rootscrollgutter; */
-  themes: all;
+  themes: corporate, light, dark;
+}
+
+/* Scrollbar sutil */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: oklch(var(--bc) / 0.2); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: oklch(var(--bc) / 0.35); }
+
+/* Números en monospace dentro de tablas */
+table td .font-mono, table td[class*="text-right"] { font-variant-numeric: tabular-nums; }
+
+/* Focus ring más limpio */
+:focus-visible { outline: 2px solid oklch(var(--p)); outline-offset: 2px; }
+
+/* Transición suave en filas de tabla */
+tbody tr { transition: background-color 0.1s ease; }
+
+@media print {
+  nav, header, aside, .no-print, [data-noprint] { display: none !important; }
+  body { background: white !important; color: black !important; }
+  .card { box-shadow: none !important; border: 1px solid #ddd !important; }
+  a { color: inherit !important; text-decoration: none !important; }
+  .btn { display: none !important; }
+  table { page-break-inside: auto; }
+  tr { page-break-inside: avoid; }
+
+  /* ── Página de Informes ── */
+  .tabs { display: none !important; }
+  .print\:hidden { display: none !important; }
+
+  /* ── Calculadora de Contenedor ── */
+  .print-contenedor .overflow-x-auto { overflow: visible !important; }
+  .print-contenedor select,
+  .print-contenedor input { border: none !important; box-shadow: none !important; background: transparent !important; padding: 0 !important; font-size: 0.8rem; }
+  .print-contenedor .join { flex-wrap: wrap; gap: 0; }
+  .print-contenedor .alert { border: 1px solid #ccc !important; background: #f9f9f9 !important; }
+  .print-contenedor .card.bg-primary { background: #e8e8f0 !important; color: black !important; }
+  .print-page-break { page-break-before: always; }
 }
 
 /* :root {
@@ -32,3 +68,21 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 } */
+
+/* ── Mobile utilities ── */
+
+/* Eliminar delay táctil de 300ms en iOS */
+.btn, button, [role="button"], a {
+  touch-action: manipulation;
+}
+
+/* Scroll horizontal suave en tablas */
+.table-mobile-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 639px) {
+  /* Tap targets cómodos */
+  .btn { min-height: 2.75rem; }
+}

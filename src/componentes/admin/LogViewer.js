@@ -2,26 +2,29 @@
 import React, { useState } from 'react';
 import useSWR from 'swr';
 import {
-    Search, Filter, Clock, FileText, User,
+    Clock, FileText, User,
     ChevronLeft, ChevronRight, Activity
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-const fetcher = url => fetch(url).then(r => r.json());
+import { fetcher } from '@/lib/fetcher';
 
-export default function LogViewer() {
+export default function LogViewer({ defaultEntity = '' }) {
     const [page, setPage] = useState(1);
-    const [limit] = useState(20);
-    const [entityFilter, setEntityFilter] = useState('');
+    const limit = 20;
+    const [entityFilter, setEntityFilter] = useState(defaultEntity);
     const [actionFilter, setActionFilter] = useState('');
+    const [dateFrom, setDateFrom] = useState('');
+    const [dateTo, setDateTo] = useState('');
 
-    // Construir URL con filtros
     const queryParams = new URLSearchParams({
         page: page.toString(),
         limit: limit.toString(),
         ...(entityFilter && { entity: entityFilter }),
         ...(actionFilter && { action: actionFilter }),
+        ...(dateFrom && { dateFrom }),
+        ...(dateTo && { dateTo }),
     });
 
     const { data, isLoading } = useSWR(`/api/audit-log?${queryParams}`, fetcher);
@@ -83,11 +86,14 @@ export default function LogViewer() {
                         onChange={(e) => { setEntityFilter(e.target.value); setPage(1); }}
                     >
                         <option value="">Todas</option>
+                        <option value="TarifaMaterial">Tarifa venta m² (actual)</option>
+                        <option value="TarifaCoste">Tarifa coste m²</option>
+                        <option value="TarifaRollo">Tarifa Rollo</option>
                         <option value="Producto">Producto</option>
+                        <option value="Cliente">Cliente</option>
+                        <option value="ReglaMargen">Regla Margen</option>
                         <option value="TarifaTransporte">Tarifa Transporte</option>
                         <option value="ConfigPaletizado">Config Paletizado</option>
-                        <option value="ReglaMargen">Regla Margen</option>
-                        <option value="Cliente">Cliente</option>
                     </select>
                 </div>
 
@@ -106,6 +112,42 @@ export default function LogViewer() {
                         <option value="DELETE">Eliminación</option>
                     </select>
                 </div>
+
+                <div className="form-control w-full sm:w-auto">
+                    <label className="label">
+                        <span className="label-text flex items-center gap-2"><Clock size={14} /> Desde</span>
+                    </label>
+                    <input
+                        type="date"
+                        className="input input-bordered input-sm"
+                        value={dateFrom}
+                        onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
+                    />
+                </div>
+
+                <div className="form-control w-full sm:w-auto">
+                    <label className="label">
+                        <span className="label-text flex items-center gap-2"><Clock size={14} /> Hasta</span>
+                    </label>
+                    <input
+                        type="date"
+                        className="input input-bordered input-sm"
+                        value={dateTo}
+                        onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
+                    />
+                </div>
+
+                {(entityFilter || actionFilter || dateFrom || dateTo) && (
+                    <div className="form-control w-full sm:w-auto justify-end">
+                        <label className="label"><span className="label-text opacity-0">.</span></label>
+                        <button
+                            className="btn btn-sm btn-ghost"
+                            onClick={() => { setEntityFilter(defaultEntity); setActionFilter(''); setDateFrom(''); setDateTo(''); setPage(1); }}
+                        >
+                            Limpiar filtros
+                        </button>
+                    </div>
+                )}
             </div>
 
             {/* Tabla */}
@@ -132,10 +174,10 @@ export default function LogViewer() {
                                     <td className="whitespace-nowrap">
                                         <div className="flex flex-col">
                                             <span className="font-medium">
-                                                {format(new Date(log.createdAt), 'dd MMM yyyy', { locale: es })}
+                                                {log.createdAt ? format(new Date(log.createdAt), 'dd MMM yyyy', { locale: es }) : '—'}
                                             </span>
                                             <span className="text-xs text-gray-500">
-                                                {format(new Date(log.createdAt), 'HH:mm:ss')}
+                                                {log.createdAt ? format(new Date(log.createdAt), 'HH:mm:ss') : ''}
                                             </span>
                                         </div>
                                     </td>

@@ -1,10 +1,20 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
+import { logApiError } from '@/lib/logger';
 import { db } from '@/lib/db';
+import { checkRateLimit, getClientIp } from '@/lib/rateLimiter';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request) {
     try {
+        const ip = getClientIp(request);
+        const rl = checkRateLimit(`backup:${ip}`, 5);
+        if (!rl.allowed) {
+          return NextResponse.json(
+            { message: 'Demasiadas peticiones. Espera un momento.' },
+            { status: 429, headers: { 'Retry-After': String(rl.retryAfter) } }
+          );
+        }
         // 1. Recopilar todas las tablas de configuración
         const [
             config,
@@ -14,12 +24,12 @@ export async function GET(request) {
             configPaletizado,
             sequence
         ] = await Promise.all([
-            db.config.findMany(),
-            db.reglaMargen.findMany(),
-            db.tarifaMaterial.findMany(),
-            db.tarifaTransporte.findMany(),
-            db.configPaletizado.findMany(),
-            db.sequence.findMany()
+            db.config.findMany({ take: 500 }),
+            db.reglaMargen.findMany({ take: 500 }),
+            db.tarifaMaterial.findMany({ take: 500 }),
+            db.tarifaTransporte.findMany({ take: 500 }),
+            db.configPaletizado.findMany({ take: 500 }),
+            db.sequence.findMany({ take: 500 }),
         ]);
 
         const backupData = {
@@ -34,6 +44,10 @@ export async function GET(request) {
             }
         };
 
+        db.auditLog.create({
+          data: { action: 'CONFIG_BACKUP_DESCARGADO', entity: 'Config', entityId: 'backup', details: JSON.stringify({ ip }) },
+        }).catch(err => logApiError(err, 'AUDIT_FAIL'));
+
         return new NextResponse(JSON.stringify(backupData, null, 2), {
             headers: {
                 'Content-Type': 'application/json',
@@ -42,7 +56,7 @@ export async function GET(request) {
         });
 
     } catch (error) {
-        console.error('Error generando backup:', error);
+        logApiError(error, 'Error generando backup:');
         return NextResponse.json({ message: 'Error al generar backup' }, { status: 500 });
     }
 }

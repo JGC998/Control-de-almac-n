@@ -5,10 +5,11 @@ import { Settings, Save, Package, Truck, AlertCircle, CheckCircle, Download } fr
 import Link from 'next/link';
 
 
-function ConfigPaletizadoForm({ config, onSave }) {
+function ConfigPaletizadoForm({ config }) {
     const [formData, setFormData] = useState(config);
     const [saving, setSaving] = useState(false);
     const [success, setSuccess] = useState(false);
+    const [saveError, setSaveError] = useState(null);
 
     const handleChange = (field, value) => {
         setFormData(prev => ({ ...prev, [field]: parseFloat(value) || 0 }));
@@ -19,6 +20,7 @@ function ConfigPaletizadoForm({ config, onSave }) {
         setSaving(true);
         setSuccess(false);
 
+        setSaveError(null);
         try {
             const res = await fetch('/api/logistica/config-paletizado', {
                 method: 'PUT',
@@ -30,9 +32,11 @@ function ConfigPaletizadoForm({ config, onSave }) {
                 setSuccess(true);
                 mutate('/api/logistica/config-paletizado');
                 setTimeout(() => setSuccess(false), 3000);
+            } else {
+                setSaveError('Error al guardar los cambios. Inténtalo de nuevo.');
             }
         } catch (error) {
-            console.error(error);
+            setSaveError('Error de conexión al guardar.');
         } finally {
             setSaving(false);
         }
@@ -119,7 +123,7 @@ function ConfigPaletizadoForm({ config, onSave }) {
 
                     <div className="flex justify-between items-center p-3 bg-primary/10 rounded-lg">
                         <span className="font-bold">Coste Total Paletizado:</span>
-                        <span className="text-xl font-black text-primary">{total.toFixed(2)} €</span>
+                        <span className="text-xl font-black text-primary">{total.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</span>
                     </div>
                 </div>
 
@@ -128,6 +132,12 @@ function ConfigPaletizadoForm({ config, onSave }) {
                         <div className="alert alert-success py-2 px-3 flex-1">
                             <CheckCircle className="w-4 h-4" />
                             <span className="text-sm">Guardado correctamente</span>
+                        </div>
+                    )}
+                    {saveError && (
+                        <div className="alert alert-error py-2 px-3 flex-1">
+                            <AlertCircle className="w-4 h-4" />
+                            <span className="text-sm">{saveError}</span>
                         </div>
                     )}
                     <button type="submit" className="btn btn-primary" disabled={saving}>
@@ -144,6 +154,7 @@ function TablaTarifas({ tarifas }) {
     const [searchTerm, setSearchTerm] = useState('');
     const [editingId, setEditingId] = useState(null);
     const [editData, setEditData] = useState({});
+    const [saveError, setSaveError] = useState(null);
 
     const filteredTarifas = tarifas?.filter(t =>
         t.provincia.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -156,6 +167,7 @@ function TablaTarifas({ tarifas }) {
     };
 
     const handleSave = async () => {
+        setSaveError(null);
         try {
             const res = await fetch(`/api/logistica/tarifas/${editingId}`, {
                 method: 'PUT',
@@ -166,9 +178,11 @@ function TablaTarifas({ tarifas }) {
             if (res.ok) {
                 mutate('/api/logistica/tarifas');
                 setEditingId(null);
+            } else {
+                setSaveError('Error al guardar la tarifa. Inténtalo de nuevo.');
             }
         } catch (error) {
-            console.error(error);
+            setSaveError('Error de conexión al guardar la tarifa.');
         }
     };
 
@@ -245,7 +259,7 @@ function TablaTarifas({ tarifas }) {
                                     ) : (
                                         <>
                                             {tipologias.map(tip => (
-                                                <td key={tip}>{tarifa[tip]?.toFixed(0) || '-'}</td>
+                                                <td key={tip}>{tarifa[tip]?.toLocaleString('es-ES', {minimumFractionDigits: 0, maximumFractionDigits: 0}) || '-'}</td>
                                             ))}
                                             <td>
                                                 <button className="btn btn-xs btn-ghost" onClick={() => handleEdit(tarifa)}>
@@ -260,6 +274,12 @@ function TablaTarifas({ tarifas }) {
                     </table>
                 </div>
 
+                {saveError && (
+                    <div className="alert alert-error mt-2">
+                        <AlertCircle className="w-4 h-4" />
+                        <span className="text-sm">{saveError}</span>
+                    </div>
+                )}
                 {filteredTarifas.length > 20 && (
                     <div className="alert alert-info mt-2">
                         <AlertCircle className="w-4 h-4" />

@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
+import { logApiError } from '@/lib/logger';
 import { db } from '@/lib/db';
 import { generateBudgetPDF } from '@/lib/pdfGenerator';
+import { getMargenes } from '@/lib/config-cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,21 +22,21 @@ export async function GET(request, { params }) {
 
     const [configIva, margenes] = await Promise.all([
       db.config.findUnique({ where: { key: 'iva_rate' } }),
-      db.reglaMargen.findMany(),
+      getMargenes(),
     ]);
 
-    const ivaRate = configIva ? parseFloat(configIva.value) : 0.21;
+    const rawIva = configIva ? parseFloat(configIva.value) : 21;
+    const ivaRate = rawIva > 1 ? rawIva / 100 : rawIva;
     const marginRule = margenes?.find(m => m.id === quote.marginId);
 
-    // --- PRE-CÁLCULO DE VALORES DE VENTA ---
     const multiplicador = marginRule?.multiplicador || 1;
     const gastoFijoTotal = marginRule?.gastoFijo || 0;
-    const totalQuantity = (quote.items || []).reduce((sum, item) => sum + (item.quantity || 0), 0);
-    const gastoFijoUnitarioProrrateado = totalQuantity > 0 ? (gastoFijoTotal / totalQuantity) : 0;
 
+    const totalQuantity = quote.items.reduce((sum, i) => sum + (i.quantity || 0), 0);
     const itemsCalculados = quote.items.map(item => {
       const costoUnitario = item.unitPrice || 0;
-      const precioUnitarioVenta = (costoUnitario * multiplicador) + gastoFijoUnitarioProrrateado;
+      const gastoFijoUnitario = totalQuantity > 0 ? gastoFijoTotal / totalQuantity : 0;
+      const precioUnitarioVenta = (costoUnitario * multiplicador) + gastoFijoUnitario;
       return {
         ...item,
         unitPriceVenta: precioUnitarioVenta,
@@ -42,8 +44,18 @@ export async function GET(request, { params }) {
       };
     });
 
-    // Inyectar items calculados en el objeto quote para el generador
-    const quoteWithCalculations = { ...quote, items: itemsCalculados };
+    // Recalcular totales con margen aplicado para que el pie del PDF cuadre con las filas
+    const subtotalVenta = parseFloat(itemsCalculados.reduce((sum, item) => sum + item.totalVentaItem, 0).toFixed(2));
+    const taxVenta = parseFloat((subtotalVenta * ivaRate).toFixed(2));
+    const totalVenta = parseFloat((subtotalVenta + taxVenta).toFixed(2));
+
+    const quoteWithCalculations = {
+      ...quote,
+      items: itemsCalculados,
+      subtotal: subtotalVenta,
+      tax: taxVenta,
+      total: totalVenta,
+    };
 
     // Generar PDF usando utilidad
     const pdfBuffer = await generateBudgetPDF(quoteWithCalculations, ivaRate);
@@ -57,7 +69,7 @@ export async function GET(request, { params }) {
     });
 
   } catch (error) {
-    console.error('Error al generar el PDF (API):', error);
+    logApiError(error, 'Error al generar el PDF (API)');
     return new NextResponse(JSON.stringify({ message: "Error interno al generar el PDF" }), { status: 500 });
   }
 }

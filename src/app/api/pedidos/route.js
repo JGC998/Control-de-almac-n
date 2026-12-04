@@ -1,8 +1,11 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
+import { logApiError } from '@/lib/logger';
 import { db } from '@/lib/db';
 import { revalidatePath } from 'next/cache';
 import { getNextNumber } from '@/lib/sequence';
 import { pedidoSchema } from '@/lib/validations';
+import { serializeDecimals } from '@/lib/manejadores-api';
+import { getIvaRate } from '@/lib/config-cache';
 
 // GET /api/pedidos - Obtiene todos los pedidos con paginación opcional
 export async function GET(request) {
@@ -12,49 +15,42 @@ export async function GET(request) {
     const pageParam = searchParams.get('page');
     const limitParam = searchParams.get('limit');
 
+    const estadoParam  = searchParams.get('estado');
+    const estadosParam = searchParams.get('estados'); // "Terminado,Cancelado"
+
     const whereClause = {};
-    if (clientId) {
-      whereClause.clienteId = clientId;
+    if (clientId) whereClause.clienteId = clientId;
+    if (estadosParam) {
+      const lista = estadosParam.split(',').map(s => s.trim()).filter(Boolean);
+      if (lista.length === 1) whereClause.estado = lista[0];
+      else if (lista.length > 1) whereClause.estado = { in: lista };
+    } else if (estadoParam) {
+      whereClause.estado = estadoParam;
     }
 
-    // Comportamiento paginado si se solicitan parámetros
-    if (pageParam || limitParam) {
-      const page = parseInt(pageParam || '1');
-      const limit = parseInt(limitParam || '50');
-      const skip = (page - 1) * limit;
+    const page = Math.max(1, parseInt(pageParam || '1', 10) || 1);
+    const limit = Math.min(500, Math.max(1, parseInt(limitParam || '50', 10) || 50));
+    const skip = (page - 1) * limit;
 
-      const [pedidos, total] = await Promise.all([
-        db.pedido.findMany({
-          where: whereClause,
-          take: limit,
-          skip: skip,
-          include: {
-            cliente: { select: { nombre: true } },
-          },
-          orderBy: { fechaCreacion: 'desc' },
-        }),
-        db.pedido.count({ where: whereClause })
-      ]);
+    const [pedidos, total] = await Promise.all([
+      db.pedido.findMany({
+        where: whereClause,
+        take: limit,
+        skip,
+        include: {
+          cliente: { select: { id: true, nombre: true } },
+        },
+        orderBy: { fechaCreacion: 'desc' },
+      }),
+      db.pedido.count({ where: whereClause }),
+    ]);
 
-      return NextResponse.json({
-        data: pedidos,
-        meta: { total, page, limit, totalPages: Math.ceil(total / limit) }
-      });
-    }
-
-    // Comportamiento legado: cap de seguridad para evitar full-table scans
-    const pedidos = await db.pedido.findMany({
-      where: whereClause,
-      take: 500,
-      include: {
-        cliente: { select: { nombre: true } },
-      },
-      orderBy: { fechaCreacion: 'desc' },
+    return NextResponse.json({
+      data: pedidos,
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
     });
-
-    return NextResponse.json(pedidos);
   } catch (error) {
-    console.error(error);
+    logApiError(error);
     return NextResponse.json({ message: 'Error al obtener pedidos' }, { status: 500 });
   }
 }
@@ -80,7 +76,13 @@ export async function POST(request) {
       );
     }
 
-    const { clienteId, items, notas, subtotal, tax, total, estado, marginId } = validation.data;
+    const { clienteId, items, notas, estado, marginId, sinFacturacion, fechaEntrega } = validation.data;
+
+    // BACK-01: Recalcular totales en servidor para no confiar en valores del cliente
+    const taxRate = await getIvaRate();
+    const subtotal = parseFloat(items.reduce((sum, item) => sum + (item.unitPrice * item.quantity), 0).toFixed(2));
+    const tax = parseFloat((subtotal * taxRate).toFixed(2));
+    const total = parseFloat((subtotal + tax).toFixed(2));
 
     // Generar número de pedido con reset anual
     const newOrderNumber = await getNextNumber('pedido');
@@ -89,12 +91,14 @@ export async function POST(request) {
       data: {
         numero: newOrderNumber,
         estado: estado || 'Pendiente',
-        cliente: { connect: { id: clienteId } },
+        ...(clienteId ? { cliente: { connect: { id: clienteId } } } : {}),
         notas: notas,
         subtotal: subtotal,
         tax: tax,
         total: total,
         marginId: marginId,
+        sinFacturacion: sinFacturacion || false,
+        fechaEntrega: fechaEntrega ? new Date(fechaEntrega) : null,
         items: {
           create: items.map(item => ({
             descripcion: item.descripcion,
@@ -113,11 +117,15 @@ export async function POST(request) {
     });
 
     revalidatePath('/pedidos'); // Invalidate cache
-
-    return NextResponse.json(newOrder, { status: 201 });
+    const serialized = serializeDecimals(newOrder, ['subtotal', 'tax', 'total']);
+    serialized.items = (serialized.items || []).map(item => serializeDecimals(item, ['unitPrice']));
+    return NextResponse.json(serialized, { status: 201 });
 
   } catch (error) {
-    console.error('Error al crear el pedido:', error);
+    logApiError(error, 'Error al crear el pedido:');
+    if (error.code === 'P2025') {
+      return NextResponse.json({ message: 'Cliente no encontrado' }, { status: 404 });
+    }
     return NextResponse.json({ message: 'Error interno al guardar el nuevo pedido.' }, { status: 500 });
   }
 }

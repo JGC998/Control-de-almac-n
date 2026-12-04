@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { Search } from 'lucide-react';
+import { Inbox } from 'lucide-react';
 
 /**
  * Componente TablaDatos - Tabla genérica para listados (Server Component)
@@ -52,21 +52,29 @@ export default function TablaDatos({
     mostrarAccionVer = true,
     className = '',
 }) {
-    // Si no hay datos y no es colapsable, mostrar mensaje
     if (datos.length === 0 && !colapsable) {
-        return <p className="text-gray-500 p-4">{mensajeVacio}</p>;
+        return (
+            <div className="flex flex-col items-center justify-center py-16 text-base-content/30">
+                <Inbox className="w-12 h-12 mb-3" />
+                <p className="text-sm">{mensajeVacio}</p>
+            </div>
+        );
     }
 
-    // Si no hay datos y es colapsable, no mostrar nada
     if (datos.length === 0 && colapsable) return null;
 
     const renderCelda = (fila, columna) => {
+        // Si la columna define su propio render, usarlo directamente
+        if (typeof columna.render === 'function') {
+            return columna.render(fila);
+        }
+
         const valor = obtenerValorAnidado(fila, columna.clave);
 
         // Formatos especiales
         switch (columna.formato) {
             case 'moneda':
-                return `${Number(valor || 0).toFixed(2)} €`;
+                return `${Number(valor || 0).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 
             case 'fecha':
                 return valor ? new Date(valor).toLocaleDateString() : '-';
@@ -87,25 +95,24 @@ export default function TablaDatos({
 
     const tabla = (
         <div className="overflow-x-auto">
-            <table className="table w-full">
+            <table className="table table-sm table-zebra w-full">
                 <thead>
-                    <tr>
+                    <tr className="text-xs uppercase tracking-wider text-base-content/50">
                         {columnas.map((col, i) => (
-                            <th key={col.clave || i}>{col.etiqueta}</th>
+                            <th key={col.clave || i} scope="col" className={col.className || ''}>{col.etiqueta}</th>
                         ))}
-                        {mostrarAccionVer && rutaBase && <th>Acciones</th>}
+                        {mostrarAccionVer && rutaBase && <th scope="col" />}
                     </tr>
                 </thead>
                 <tbody>
                     {datos.map((fila, filaIndex) => (
                         <tr key={fila.id || filaIndex} className="hover">
                             {columnas.map((col, colIndex) => (
-                                <td key={col.clave || colIndex}>
-                                    {/* Primera columna con enlace si hay rutaBase */}
+                                <td key={col.clave || colIndex} className={col.className || ''}>
                                     {colIndex === 0 && rutaBase ? (
                                         <Link
                                             href={`${rutaBase}/${fila[campoEnlace]}`}
-                                            className="link link-primary font-bold"
+                                            className="link link-primary font-semibold font-mono text-sm"
                                         >
                                             {renderCelda(fila, col)}
                                         </Link>
@@ -115,12 +122,12 @@ export default function TablaDatos({
                                 </td>
                             ))}
                             {mostrarAccionVer && rutaBase && (
-                                <td>
+                                <td className="text-right">
                                     <Link
                                         href={`${rutaBase}/${fila[campoEnlace]}`}
-                                        className="btn btn-sm btn-ghost btn-outline"
+                                        className="btn btn-xs btn-ghost min-h-11 touch-manipulation"
                                     >
-                                        Ver <Search className="w-4 h-4" />
+                                        Ver →
                                     </Link>
                                 </td>
                             )}

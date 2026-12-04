@@ -1,8 +1,10 @@
 'use client';
 import { useState } from 'react';
 import useSWR, { mutate } from 'swr';
-import { PlusCircle, Edit, Trash2, Save, X } from 'lucide-react';
+import { PlusCircle, Edit, Trash2, X } from 'lucide-react';
 import TablaGenerica from '@/componentes/ui/TablaGenerica';
+import { toastError } from '@/lib/toast';
+import { useConfirmacion } from '@/componentes/ui/ModalConfirmacion';
 
 
 // Componente para gestionar CRUD de modelos simples (Material, Fabricante, Proveedor)
@@ -10,6 +12,7 @@ export default function GestorCatalogo({ title, endpoint, columns, initialForm }
   const [formData, setFormData] = useState(initialForm);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [error, setError] = useState(null);
+  const { confirmar, ModalConfirmacion } = useConfirmacion();
 
   // Clave SWR para la mutación
   const cacheKey = endpoint;
@@ -17,14 +20,14 @@ export default function GestorCatalogo({ title, endpoint, columns, initialForm }
   const { data: items, error: swrError, isLoading } = useSWR(cacheKey);
 
   // Carga adicional de materiales para el selector en Tarifas
-  const { data: materiales } = useSWR(title === 'Tarifas de Material' ? '/api/materiales' : null);
+  const { data: materiales } = useSWR(title.includes('Tarifas de Material') ? '/api/materiales' : null);
 
 
   const openModal = (item = null) => {
     if (item) {
       const editData = {};
       Object.keys(initialForm).forEach(key => {
-        editData[key] = item[key] || initialForm[key];
+        editData[key] = item[key] ?? initialForm[key];
       });
       // Lógica para manejar referencias de bobina (nombre = referencia)
       if (item.referencia) {
@@ -78,13 +81,15 @@ export default function GestorCatalogo({ title, endpoint, columns, initialForm }
       });
 
       if (!res.ok) {
-        const errData = await res.json();
-        // Fallback si la respuesta no tiene el campo .error
-        const errorMessage = errData.message || `Error ${res.status}: No se pudo guardar el registro.`;
+        let errorMessage = `Error ${res.status}: No se pudo guardar el registro.`;
+        try {
+          const errData = await res.json();
+          errorMessage = errData.message || errorMessage;
+        } catch {}
         throw new Error(errorMessage);
       }
 
-      mutate(cacheKey);
+      await mutate(cacheKey);
       closeModal();
     } catch (err) {
       setError(err.message);
@@ -92,22 +97,26 @@ export default function GestorCatalogo({ title, endpoint, columns, initialForm }
   };
 
   const handleDelete = async (id) => {
-    if (confirm(`¿Estás seguro de que quieres eliminar este ${title.slice(0, -1).toLowerCase()}?`)) {
-      setError(null);
-      try {
-        const res = await fetch(`${endpoint}/${id}`, { method: 'DELETE' });
-        if (!res.ok) {
-          const errData = await res.json();
-          throw new Error(errData.message || 'Error al eliminar el ítem. Puede tener elementos dependientes.');
-        }
-        mutate(cacheKey);
-      } catch (err) {
-        alert(err.message);
+    const ok = await confirmar({
+      titulo: `¿Eliminar ${title.slice(0, -1).toLowerCase()}?`,
+      mensaje: 'Esta acción puede afectar a elementos dependientes.',
+    });
+    if (!ok) return;
+    setError(null);
+    try {
+      const res = await fetch(`${endpoint}/${id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        let errorMessage = 'Error al eliminar el ítem. Puede tener elementos dependientes.';
+        try { const errData = await res.json(); errorMessage = errData.message || errorMessage; } catch {}
+        throw new Error(errorMessage);
       }
+      await mutate(cacheKey);
+    } catch (err) {
+      toastError(err.message);
     }
   };
 
-  if (swrError) return <div className="text-red-500">Error al cargar {title.toLowerCase()}.</div>;
+  if (swrError) return <div className="text-error">Error al cargar {title.toLowerCase()}.</div>;
 
   // Construye los campos del formulario
   const formFields = Object.keys(initialForm).map(key => ({
@@ -122,18 +131,19 @@ export default function GestorCatalogo({ title, endpoint, columns, initialForm }
   const getDisplayValue = (item, key) => {
     let displayValue = item[key];
 
-    if (endpoint.includes('referencias') && key === 'nombre') {
-      displayValue = item.referencia;
+    if (endpoint.includes('referencias') && key === 'referencia') {
+      displayValue = item.nombre || item.referencia || null;
     }
 
     if (typeof displayValue === 'number' && key !== 'lonas' && !key.toLowerCase().includes('lonas')) {
-      displayValue = displayValue.toFixed(2);
+      displayValue = displayValue.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     }
-    return displayValue || 'N/A';
+    const opcionales = ['lonas', 'acabado', 'color', 'ancho'];
+    return displayValue ?? (opcionales.includes(key) ? '—' : 'N/A');
   }
 
   const renderFormFields = () => {
-    const isTarifas = title === 'Tarifas de Material';
+    const isTarifas = title.includes('Tarifas de Material');
 
     return formFields.map(field => {
       if (isTarifas && field.name === 'material') {
@@ -209,6 +219,7 @@ export default function GestorCatalogo({ title, endpoint, columns, initialForm }
 
   return (
     <div className="card bg-base-100 shadow-xl">
+      <ModalConfirmacion />
       <div className="card-body">
         <div className="flex justify-between items-center mb-4">
           <h2 className="card-title">Gestión de {title}</h2>
@@ -232,7 +243,7 @@ export default function GestorCatalogo({ title, endpoint, columns, initialForm }
             <h3 className="font-bold text-lg">{formData.id ? `Editar ${title.slice(0, -1)}` : `Nuevo ${title.slice(0, -1)}`}</h3>
             <form onSubmit={handleSubmit} className="py-4 space-y-4">
               {renderFormFields()}
-              {error && <p className="text-red-500 text-sm">{error}</p>}
+              {error && <p className="text-error text-sm">{error}</p>}
               <div className="modal-action">
                 <button type="button" onClick={closeModal} className="btn">Cancelar</button>
                 <button type="submit" className="btn btn-primary">Guardar</button>

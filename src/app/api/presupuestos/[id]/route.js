@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
+import { logApiError } from '@/lib/logger';
 import { db } from '@/lib/db';
 import { revalidatePath } from 'next/cache';
-import { handlePrismaError } from '@/lib/manejadores-api';
+import { handlePrismaError, serializeDecimals } from '@/lib/manejadores-api';
+import { presupuestoSchema } from '@/lib/validations';
+import { getIvaRate } from '@/lib/config-cache';
 
 
 
@@ -12,17 +15,31 @@ export async function GET(request, { params }) {
     const quote = await db.presupuesto.findUnique({
       where: { id: id },
       include: {
-        cliente: true,
-        items: true,
+        cliente: { select: { id: true, nombre: true, email: true, telefono: true, direccion: true, nif: true } },
+        items: {
+          select: {
+            id: true, descripcion: true, quantity: true, unitPrice: true, pesoUnitario: true, detallesTecnicos: true, productoId: true,
+            producto: {
+              select: {
+                id: true, nombre: true, referenciaFabricante: true,
+                espesor: true, ancho: true, largo: true, acabado: true,
+                subfamilia: { select: { nombre: true, familia: { select: { nombre: true, color: true } } } },
+                fabricante: { select: { nombre: true } },
+              },
+            },
+          },
+        },
       },
     });
 
     if (!quote) {
       return NextResponse.json({ message: 'Presupuesto no encontrado' }, { status: 404 });
     }
-    return NextResponse.json(quote);
+    const serialized = serializeDecimals(quote, ['subtotal', 'tax', 'total']);
+    serialized.items = serialized.items.map(item => serializeDecimals(item, ['unitPrice']));
+    return NextResponse.json(serialized);
   } catch (error) {
-    console.error('Error al leer el presupuesto:', error);
+    logApiError(error, 'Error al leer el presupuesto');
     return NextResponse.json({ message: 'Error interno al leer los datos' }, { status: 500 });
   }
 }
@@ -31,27 +48,34 @@ export async function GET(request, { params }) {
 export async function PUT(request, { params }) {
   try {
     const { id } = await params;
-    const data = await request.json();
-    // FIX: Aceptamos 'notas', 'observaciones' o 'notes' para máxima compatibilidad.
-    const { clienteId, items, estado, marginId, subtotal, tax, total, notes, notas, observaciones } = data;
-    const finalNotes = notes || notas || observaciones || null; // Coalesce para obtener el valor correcto
-
-    if (!clienteId || !items) {
-      return NextResponse.json({ message: 'Datos incompletos.' }, { status: 400 });
+    const body = await request.json();
+    // API-01: Validar con el mismo schema Zod que el POST
+    const parsed = presupuestoSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ message: parsed.error.issues[0].message }, { status: 400 });
     }
+    const { clienteId, items, estado, marginId, ultimoRecordatorio, notas } = parsed.data;
+    const finalNotes = notas ?? null;
+
+    // Recalcular totales en servidor con IVA desde Config
+    const taxRate = await getIvaRate();
+    const subtotal = parseFloat(items.reduce((sum, item) => sum + (item.unitPrice * item.quantity), 0).toFixed(2));
+    const tax = parseFloat((subtotal * taxRate).toFixed(2));
+    const total = parseFloat((subtotal + tax).toFixed(2));
 
     const updatedQuote = await db.$transaction(async (tx) => {
       // 1. Actualizar datos principales del presupuesto
       const quote = await tx.presupuesto.update({
         where: { id: id },
         data: {
-          clienteId: clienteId,
-          estado: estado,
-          marginId: marginId,
-          notas: finalNotes, // Usamos el valor coalesced
-          subtotal: subtotal,
-          tax: tax,
-          total: total,
+          clienteId,
+          estado,
+          marginId,
+          notas: finalNotes,
+          subtotal,
+          tax,
+          total,
+          ...(ultimoRecordatorio !== undefined ? { ultimoRecordatorio: ultimoRecordatorio ? new Date(ultimoRecordatorio) : null } : {}),
         },
       });
 
@@ -75,15 +99,34 @@ export async function PUT(request, { params }) {
         });
       }
 
-      return quote;
+      return tx.presupuesto.findUnique({
+        where: { id },
+        include: {
+          items: {
+            select: {
+              id: true, descripcion: true, quantity: true, unitPrice: true, pesoUnitario: true, detallesTecnicos: true, productoId: true,
+              producto: {
+                select: {
+                  id: true, nombre: true, referenciaFabricante: true,
+                  espesor: true, ancho: true, largo: true, acabado: true,
+                  subfamilia: { select: { nombre: true, familia: { select: { nombre: true, color: true } } } },
+                  fabricante: { select: { nombre: true } },
+                },
+              },
+            },
+          },
+        },
+      });
     });
 
     revalidatePath('/presupuestos'); // Invalidate the list page
     revalidatePath(`/presupuestos/${id}`); // Invalidate the detail page
-    return NextResponse.json(updatedQuote, { status: 200 });
+    const serialized = serializeDecimals(updatedQuote, ['subtotal', 'tax', 'total']);
+    serialized.items = (serialized.items || []).map(item => serializeDecimals(item, ['unitPrice']));
+    return NextResponse.json(serialized, { status: 200 });
   } catch (error) {
-    console.error('Error al actualizar el presupuesto:', error);
-    return NextResponse.json({ message: 'Error interno al actualizar el presupuesto.' }, { status: 500 });
+    logApiError(error, 'Error al actualizar el presupuesto');
+    return handlePrismaError(error, { notFound: 'Presupuesto no encontrado' });
   }
 }
 

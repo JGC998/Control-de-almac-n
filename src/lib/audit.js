@@ -1,4 +1,5 @@
 import { db } from '@/lib/db';
+import { logApiError } from '@/lib/logger';
 
 /**
  * Registra una acción en el Audit Log
@@ -29,7 +30,7 @@ export async function logAction({ action, entity, entityId, details, user = 'Sys
         return log;
     } catch (error) {
         // No queremos que un fallo en el log rompa la operación principal
-        console.error('❌ Error al registrar Audit Log:', error);
+        logApiError(error, 'AUDIT_LOG');
         return null;
     }
 }
@@ -37,12 +38,18 @@ export async function logAction({ action, entity, entityId, details, user = 'Sys
 /**
  * Helper para registrar creación
  */
+const sanitizeForAudit = (data) => {
+    if (!data || typeof data !== 'object') return data;
+    const { costoUnitario, costo, ...rest } = data;
+    return rest;
+};
+
 export async function logCreate(entity, entityId, newData, user) {
     return logAction({
         action: 'CREATE',
         entity,
         entityId,
-        details: { newValue: newData },
+        details: { newValue: sanitizeForAudit(newData) },
         user
     });
 }
@@ -51,14 +58,16 @@ export async function logCreate(entity, entityId, newData, user) {
  * Helper para registrar actualización
  */
 export async function logUpdate(entity, entityId, oldData, newData, user) {
+    const safeOld = sanitizeForAudit(oldData);
+    const safeNew = sanitizeForAudit(newData);
     return logAction({
         action: 'UPDATE',
         entity,
         entityId,
         details: {
-            oldValue: oldData,
-            newValue: newData,
-            changes: getChanges(oldData, newData)
+            oldValue: safeOld,
+            newValue: safeNew,
+            changes: getChanges(safeOld, safeNew)
         },
         user
     });
@@ -72,7 +81,7 @@ export async function logDelete(entity, entityId, oldData, user) {
         action: 'DELETE',
         entity,
         entityId,
-        details: { oldValue: oldData },
+        details: { oldValue: sanitizeForAudit(oldData) },
         user
     });
 }
@@ -84,7 +93,8 @@ function getChanges(oldData, newData) {
     if (!oldData || !newData) return null;
 
     const changes = {};
-    Object.keys(newData).forEach(key => {
+    const allKeys = new Set([...Object.keys(oldData), ...Object.keys(newData)]);
+    allKeys.forEach(key => {
         if (JSON.stringify(oldData[key]) !== JSON.stringify(newData[key])) {
             changes[key] = {
                 from: oldData[key],

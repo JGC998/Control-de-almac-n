@@ -9,6 +9,7 @@ import { Factory } from 'lucide-react';
 
 const columnasFabricante = [
   { clave: 'nombre', etiqueta: 'Nombre' },
+  { clave: '_count.productos', etiqueta: 'Nº productos' },
 ];
 
 const camposFabricante = [
@@ -30,6 +31,7 @@ export default function GestionFabricantesPage() {
       campos={camposFabricante}
       tituloNuevo="Nuevo Fabricante"
       tituloEditar="Editar Fabricante"
+      rutaDetalle="/gestion/catalogos/fabricantes"
     />
   );
 }

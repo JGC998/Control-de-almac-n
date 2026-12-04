@@ -32,7 +32,7 @@ export default function CalculadoraPage() {
   // 1. Cargar datos
   const { data: tarifas, error: tarifasError, isLoading: tarifasLoading } = useSWR('/api/precios');
   const { data: materiales, error: materialesError, isLoading: materialesLoading } = useSWR('/api/materiales');
-  const { data: margenes, error: margenesError, isLoading: margenesLoading } = useSWR('/api/pricing/margenes');
+  const { data: margenes, isLoading: margenesLoading } = useSWR('/api/pricing/margenes');
 
   const isLoading = tarifasLoading || materialesLoading || margenesLoading;
 
@@ -72,7 +72,7 @@ export default function CalculadoraPage() {
 
     if (!tarifa) return { isValid: false, errorMessage: 'Tarifa no encontrada' };
 
-    const multiplicador = selectedMargin?.multiplicador || 1;
+    const multiplicador = selectedMargin?.multiplicador ?? 1;
     const gastoFijoTotal = selectedMargin?.gastoFijo || 0;
 
     const anchoMetros = anchoMm / 1000;
@@ -226,6 +226,7 @@ export default function CalculadoraPage() {
         <div className="tabs tabs-boxed">
           <Link href="/calculadora" className="tab tab-active">Piezas (m²)</Link>
           <Link href="/calculadora/bandas" className="tab">Bandas PVC</Link>
+          <Link href="/calculadora/metrajes" className="tab">Metrajes</Link>
         </div>
 
         {/* SOLO BOTÓN PDF */}

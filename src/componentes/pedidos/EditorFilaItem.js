@@ -1,6 +1,7 @@
 "use client";
 import React, { useMemo } from 'react';
-import { Trash2, Copy, Search, X, Package, CheckCircle, XCircle, AlertTriangle, Ruler, Pencil } from 'lucide-react';
+import { Trash2, Copy, Search, X, Package, Ruler, Pencil, Scissors } from 'lucide-react';
+import { generarCodigo } from '@/lib/producto-utils';
 
 export default function EditorFilaItem({
     item,
@@ -10,41 +11,40 @@ export default function EditorFilaItem({
     removeItem,
     handleDuplicateItem
 }) {
-    const total = (parseFloat(item.quantity || 0) * parseFloat(item.unitPrice || 0)).toFixed(2);
+    const total = (parseFloat(item.quantity || 0) * parseFloat(item.unitPrice || 0)).toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
-    const isPVC     = !!item.detallesTecnicos;
+    const detalles  = useMemo(() => {
+        if (!item.detallesTecnicos) return null;
+        try { return JSON.parse(item.detallesTecnicos); } catch { return null; }
+    }, [item.detallesTecnicos]);
+
+    const isMetraje = detalles?.tipo === 'metraje';
+    const isPVC     = !!item.detallesTecnicos && !isMetraje;
     const isCatalog = !!item.productoId;
 
     const stockStatus = useMemo(() => {
-        if (isPVC) return 'pvc';
+        if (isMetraje) return 'metraje';
+        if (isPVC)     return 'pvc';
         if (!isCatalog) return 'manual';
-        if (item.producto?.stock === undefined || item.producto?.stock === null) return 'unknown';
-        const qty = parseFloat(item.quantity) || 0;
-        if (item.producto.stock >= qty) return 'ok';
-        if (item.producto.stock > 0) return 'low';
-        return 'out';
-    }, [isPVC, isCatalog, item.producto?.stock, item.quantity]);
+        return 'catalog';
+    }, [isMetraje, isPVC, isCatalog]);
 
     const statusIcon = {
-        ok:      <CheckCircle  className="w-4 h-4 text-success" />,
-        low:     <AlertTriangle className="w-4 h-4 text-warning" />,
-        out:     <XCircle      className="w-4 h-4 text-error" />,
-        pvc:     <Ruler        className="w-4 h-4 text-secondary" />,
-        manual:  <Pencil       className="w-4 h-4 text-base-content/30" />,
-        unknown: <Package      className="w-4 h-4 text-base-content/20" />,
+        metraje: <Scissors className="w-4 h-4 text-accent" />,
+        pvc:     <Ruler    className="w-4 h-4 text-secondary" />,
+        manual:  <Pencil   className="w-4 h-4 text-base-content/30" />,
+        catalog: <Package  className="w-4 h-4 text-info/60" />,
     }[stockStatus];
 
     const statusTip = {
-        ok:      'En stock',
-        low:     'Stock insuficiente',
-        out:     'Agotado',
+        metraje: 'Metraje de material',
         pvc:     'Banda PVC personalizada',
         manual:  'Línea manual',
-        unknown: 'Stock desconocido',
+        catalog: 'Producto de catálogo',
     }[stockStatus];
 
     return (
-        <tr className={`hover${isPVC ? ' bg-secondary/5' : ''}`}>
+        <tr className={`hover${isPVC ? ' bg-secondary/5' : ''}${isMetraje ? ' bg-accent/5' : ''}`}>
             {/* Indicador de tipo */}
             <td className="text-center w-10">
                 <div className="tooltip tooltip-right" data-tip={statusTip}>
@@ -86,17 +86,42 @@ export default function EditorFilaItem({
                     </div>
 
                     {/* Badges informativos */}
-                    <div className="flex items-center gap-1 pl-1">
+                    <div className="flex items-center gap-1 pl-1 flex-wrap">
+                        {isMetraje && (
+                            <span className="badge badge-xs badge-accent gap-1">
+                                <Scissors className="w-2.5 h-2.5" /> {detalles?.material ?? 'Metraje'}
+                            </span>
+                        )}
                         {isPVC && (
                             <span className="badge badge-xs badge-secondary gap-1">
                                 <Ruler className="w-2.5 h-2.5" /> Banda PVC
                             </span>
                         )}
-                        {isCatalog && item.producto && (
-                            <span className="text-xs text-base-content/40">
-                                Stock: {item.producto.stock ?? '—'}
-                            </span>
-                        )}
+                        {isCatalog && item.producto?.subfamilia && (() => {
+                            const sub = item.producto.subfamilia;
+                            const color = sub.familia?.color;
+                            return (
+                                <span
+                                    className="badge badge-xs font-medium"
+                                    style={color ? {
+                                        backgroundColor: color + '22',
+                                        color,
+                                        borderColor: color + '55',
+                                    } : {}}
+                                >
+                                    {sub.nombre}
+                                </span>
+                            );
+                        })()}
+                        {isCatalog && (() => {
+                            const code = item.producto ? generarCodigo(item.producto) : '';
+                            if (!code) return null;
+                            return (
+                                <span className="font-mono text-xs text-base-content/50 bg-base-200 px-1.5 rounded tracking-tight">
+                                    {code}
+                                </span>
+                            );
+                        })()}
                     </div>
                 </div>
             </td>
@@ -108,7 +133,8 @@ export default function EditorFilaItem({
                     className="input input-bordered input-sm w-full text-center font-bold"
                     value={Number.isFinite(Number(item.quantity)) ? item.quantity : 0}
                     onChange={(e) => handleItemChange(index, 'quantity', e.target.value)}
-                    min="1"
+                    min="0.5"
+                    step="0.5"
                 />
             </td>
 

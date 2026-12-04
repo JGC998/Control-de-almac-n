@@ -1,9 +1,11 @@
 "use client";
 import React, { useState, useEffect } from 'react';
+import { mutate } from 'swr';
 import FormularioEntidad from '@/componentes/compuestos/FormularioEntidad';
 
 const camposCliente = [
   { clave: 'nombre', etiqueta: 'Nombre', requerido: true },
+  { clave: 'nif', etiqueta: 'NIF / CIF', placeholder: 'B12345678' },
   {
     clave: 'categoria',
     etiqueta: 'Categoría',
@@ -24,13 +26,14 @@ const ClientEditModal = ({ cliente, isOpen, onClose, onUpdate }) => {
     if (cliente) {
       setFormData({
         nombre: cliente.nombre || '',
-        categoria: cliente.categoria || 'NORMAL',
+        nif: cliente.nif || '',
+        categoria: cliente.tier || 'NORMAL',
         email: cliente.email || '',
         telefono: cliente.telefono || '',
         direccion: cliente.direccion || '',
       });
     }
-  }, [cliente]);
+  }, [cliente, isOpen]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -54,6 +57,7 @@ const ClientEditModal = ({ cliente, isOpen, onClose, onUpdate }) => {
       }
 
       const updatedCliente = await res.json();
+      mutate(key => typeof key === 'string' && key.startsWith('/api/clientes'));
       onUpdate(updatedCliente);
       onClose();
     } catch (err) {

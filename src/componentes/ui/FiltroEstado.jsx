@@ -9,16 +9,12 @@ export default function FiltroEstado() {
     const handleChange = (e) => {
         const nuevoEstado = e.target.value;
         const params = new URLSearchParams(searchParams);
-
-        if (nuevoEstado) {
+        if (nuevoEstado && nuevoEstado !== 'todos') {
             params.set('estado', nuevoEstado);
         } else {
             params.delete('estado');
         }
-
-        // Reset page to 1 when filter changes
         params.set('page', '1');
-
         router.push(`?${params.toString()}`);
     };
 
@@ -30,8 +26,8 @@ export default function FiltroEstado() {
         >
             <option value="">Todos los estados</option>
             <option value="Pendiente">Pendiente</option>
-            <option value="Completado">Completado</option>
-            <option value="Enviado">Enviado</option>
+            <option value="Terminado">Terminado</option>
+            <option value="Facturado">Facturado</option>
             <option value="Cancelado">Cancelado</option>
         </select>
     );

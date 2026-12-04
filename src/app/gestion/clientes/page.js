@@ -23,8 +23,8 @@ const columnasCliente = [
       'NORMAL': 'neutral',
     }
   },
-  { clave: 'email', etiqueta: 'Email' },
-  { clave: 'telefono', etiqueta: 'Teléfono' },
+  { clave: 'email', etiqueta: 'Email', className: 'hidden sm:table-cell' },
+  { clave: 'telefono', etiqueta: 'Teléfono', className: 'hidden md:table-cell' },
 ];
 
 // Definición de campos del formulario
@@ -34,6 +34,11 @@ const camposCliente = [
     etiqueta: 'Nombre',
     requerido: true,
     placeholder: 'Nombre del cliente'
+  },
+  {
+    clave: 'nif',
+    etiqueta: 'NIF / CIF',
+    placeholder: 'B12345678'
   },
   {
     clave: 'categoria',

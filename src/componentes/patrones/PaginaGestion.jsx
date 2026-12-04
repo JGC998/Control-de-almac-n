@@ -1,12 +1,12 @@
 "use client";
-import React from 'react';
-import Link from 'next/link';
+import React, { useMemo } from 'react';
 import { PlusCircle, Edit, Trash2, Download } from 'lucide-react';
 
 import { useGestionCRUD } from '../hooks';
 import { FormularioModal } from '../compuestos/FormularioEntidad';
 import TablaDatos from '../compuestos/TablaDatos';
-import { ContenedorCargando, Paginacion, FiltroBusqueda } from '../ui';
+import { ContenedorCargando, Paginacion } from '../ui';
+import FiltroBusquedaSimple from '../ui/FiltroBusquedaSimple';
 import { useConfirmacion } from '../ui/ModalConfirmacion';
 
 /**
@@ -95,10 +95,14 @@ export default function PaginaGestion({
     className = '',
 }) {
     // Generar campos iniciales automáticamente si no se proporcionan
-    const camposInicialesGenerados = camposIniciales || campos.reduce((acc, campo) => {
-        acc[campo.clave] = campo.valorInicial ?? '';
-        return acc;
-    }, {});
+    const camposInicialesGenerados = useMemo(
+        () => camposIniciales || campos.reduce((acc, campo) => {
+            acc[campo.clave] = campo.valorInicial ?? '';
+            return acc;
+        }, {}),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [camposIniciales, campos]
+    );
 
     // Hook de gestión CRUD
     const {
@@ -116,6 +120,7 @@ export default function PaginaGestion({
         eliminar,
         guardando,
         errorGuardado,
+        erroresCampos,
         recargar,
         pagina,
         setPagina,
@@ -156,14 +161,14 @@ export default function PaginaGestion({
                     <div className="flex gap-1">
                         <button
                             onClick={() => abrirModalEditar(fila)}
-                            className="btn btn-sm btn-ghost text-info"
+                            className="btn btn-sm btn-ghost text-info min-h-[44px] touch-manipulation"
                             title="Editar"
                         >
                             <Edit className="w-4 h-4" />
                         </button>
                         <button
                             onClick={() => handleEliminar(fila.id)}
-                            className="btn btn-sm btn-ghost text-error"
+                            className="btn btn-sm btn-ghost text-error min-h-[44px] touch-manipulation"
                             title="Eliminar"
                         >
                             <Trash2 className="w-4 h-4" />
@@ -186,8 +191,8 @@ export default function PaginaGestion({
                     {Icono && <Icono className="w-8 h-8" />}
                     {titulo}
                 </h1>
-                <div className="flex gap-2 items-center">
-                    <FiltroBusqueda valorInicial={busqueda} alBuscar={setBusqueda} />
+                <div className="flex flex-wrap gap-2 items-center">
+                    <FiltroBusquedaSimple valorInicial={busqueda} alBuscar={setBusqueda} />
                     {accionesExtra}
                     {exportModel && (
                         <a href={`/api/export/csv?model=${exportModel}`} className="btn btn-outline btn-success gap-2" target="_blank">
@@ -248,6 +253,7 @@ export default function PaginaGestion({
                 alCerrar={cerrarModal}
                 cargando={guardando}
                 error={errorGuardado}
+                erroresCampos={erroresCampos}
             />
 
             {/* Modal de confirmación */}

@@ -1,15 +1,30 @@
 import { db } from '@/lib/db';
 import { NextResponse } from 'next/server';
-
+import { z } from 'zod';
+import { logApiError } from '@/lib/logger';
 import { logUpdate } from '@/lib/audit';
 
-// PUT: Actualizar una tarifa específica
+const tarifaUpdateSchema = z.object({
+    parcel: z.coerce.number().nonnegative().optional().nullable(),
+    miniQuarter: z.coerce.number().nonnegative().optional().nullable(),
+    quarter: z.coerce.number().nonnegative().optional().nullable(),
+    miniLight: z.coerce.number().nonnegative().optional().nullable(),
+    half: z.coerce.number().nonnegative().optional().nullable(),
+    light: z.coerce.number().nonnegative().optional().nullable(),
+    megaLight: z.coerce.number().nonnegative().optional().nullable(),
+    full: z.coerce.number().nonnegative().optional().nullable(),
+    megaFull: z.coerce.number().nonnegative().optional().nullable(),
+});
+
 export async function PUT(request, { params }) {
     try {
         const { id } = await params;
-        const data = await request.json();
+        const body = await request.json();
+        const parsed = tarifaUpdateSchema.safeParse(body);
+        if (!parsed.success) {
+            return NextResponse.json({ message: parsed.error.issues[0].message }, { status: 400 });
+        }
 
-        // Obtener la tarifa anterior para el log
         const oldTarifa = await db.tarifaTransporte.findUnique({
             where: { id },
             select: {
@@ -19,40 +34,18 @@ export async function PUT(request, { params }) {
             }
         });
 
-        // Extraer solo los campos de tipología
-        const { parcel, miniQuarter, quarter, miniLight, half, light, megaLight, full, megaFull } = data;
-
-        const updatedData = {
-            parcel: parcel ? parseFloat(parcel) : null,
-            miniQuarter: miniQuarter ? parseFloat(miniQuarter) : null,
-            quarter: quarter ? parseFloat(quarter) : null,
-            miniLight: miniLight ? parseFloat(miniLight) : null,
-            half: half ? parseFloat(half) : null,
-            light: light ? parseFloat(light) : null,
-            megaLight: megaLight ? parseFloat(megaLight) : null,
-            full: full ? parseFloat(full) : null,
-            megaFull: megaFull ? parseFloat(megaFull) : null
-        };
-
         const updated = await db.tarifaTransporte.update({
             where: { id },
-            data: updatedData
+            data: parsed.data,
         });
 
-        // Registrar en Audit Log
         if (oldTarifa) {
-            await logUpdate(
-                'TarifaTransporte',
-                id,
-                oldTarifa,
-                updatedData,
-                'Admin' // TODO: Obtener usuario real cuando haya auth
-            );
+            await logUpdate('TarifaTransporte', id, oldTarifa, parsed.data, 'Admin');
         }
 
         return NextResponse.json(updated);
     } catch (error) {
-        console.error('Error updating tarifa:', error);
+        logApiError(error, 'Error updating tarifa');
         return NextResponse.json({ error: "Error interno" }, { status: 500 });
     }
 }

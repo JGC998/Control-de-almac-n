@@ -1,7 +1,8 @@
 "use client";
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import useSWR, { mutate } from 'swr';
 import { fetcher } from '@/lib/fetcher';
+import { toast, toastError } from '@/lib/toast';
 
 /**
  * Hook useGestionCRUD - Encapsula toda la lógica CRUD para páginas de gestión
@@ -47,6 +48,12 @@ export function useGestionCRUD({
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [modoEdicion, setModoEdicion] = useState(false);
     const [entidadActual, setEntidadActual] = useState(null);
+    const resetTimeoutRef = useRef(null);
+
+    // Cleanup timeout on unmount to avoid memory leaks
+    useEffect(() => {
+        return () => clearTimeout(resetTimeoutRef.current);
+    }, []);
 
     // Estado del formulario
     const [formData, setFormData] = useState(camposIniciales);
@@ -54,6 +61,7 @@ export function useGestionCRUD({
     // Estados de operaciones
     const [guardando, setGuardando] = useState(false);
     const [errorGuardado, setErrorGuardado] = useState(null);
+    const [erroresCampos, setErroresCampos] = useState({});
 
     // Resetear página al buscar
     const setBusquedaYResetear = useCallback((q) => {
@@ -94,6 +102,7 @@ export function useGestionCRUD({
         setFormData(camposIniciales);
         setEntidadActual(null);
         setErrorGuardado(null);
+        setErroresCampos({});
     }, [camposIniciales]);
 
     // Abrir modal para crear nuevo
@@ -114,12 +123,14 @@ export function useGestionCRUD({
             ? transformarParaEditar(entidad)
             : { ...camposIniciales };
 
-        // Mapear campos de la entidad al formulario
-        Object.keys(camposIniciales).forEach(clave => {
-            if (entidad[clave] !== undefined) {
-                datosFormulario[clave] = entidad[clave] ?? '';
-            }
-        });
+        // Mapear campos solo cuando no hay transformación personalizada
+        if (!transformarParaEditar) {
+            Object.keys(camposIniciales).forEach(clave => {
+                if (entidad[clave] !== undefined) {
+                    datosFormulario[clave] = entidad[clave] ?? '';
+                }
+            });
+        }
 
         setFormData(datosFormulario);
         setIsModalOpen(true);
@@ -128,8 +139,8 @@ export function useGestionCRUD({
     // Cerrar modal
     const cerrarModal = useCallback(() => {
         setIsModalOpen(false);
-        // Pequeño delay para animación
-        setTimeout(resetearFormulario, 150);
+        clearTimeout(resetTimeoutRef.current);
+        resetTimeoutRef.current = setTimeout(resetearFormulario, 150);
     }, [resetearFormulario]);
 
     // Manejar cambios en inputs
@@ -159,6 +170,7 @@ export function useGestionCRUD({
 
         setGuardando(true);
         setErrorGuardado(null);
+        setErroresCampos({});
 
         try {
             const esEdicion = modoEdicion && entidadActual;
@@ -180,6 +192,19 @@ export function useGestionCRUD({
 
             if (!res.ok) {
                 const errorData = await res.json().catch(() => ({}));
+                if (errorData.errors) {
+                    const porCampo = {};
+                    if (Array.isArray(errorData.errors)) {
+                        // formato [{field, message}]
+                        errorData.errors.forEach(e => { if (e.field) porCampo[e.field] = e.message; });
+                    } else if (typeof errorData.errors === 'object') {
+                        // formato Zod flatten: { fieldName: string[] }
+                        Object.entries(errorData.errors).forEach(([field, msgs]) => {
+                            porCampo[field] = Array.isArray(msgs) ? msgs[0] : msgs;
+                        });
+                    }
+                    setErroresCampos(porCampo);
+                }
                 throw new Error(errorData.message || `Error al ${esEdicion ? 'actualizar' : 'crear'}`);
             }
 
@@ -198,7 +223,9 @@ export function useGestionCRUD({
 
     // Eliminar
     const eliminar = useCallback(async (id, confirmar = true) => {
-        if (confirmar && !window.confirm('¿Estás seguro de que quieres eliminar este registro?')) {
+        if (confirmar) {
+            // Los callers deben usar useConfirmacion antes de llamar a eliminar
+            // Este parámetro se mantiene por compatibilidad pero se recomienda confirmar = false
             return { exito: false, cancelado: true };
         }
 
@@ -210,11 +237,11 @@ export function useGestionCRUD({
                 throw new Error(errorData.message || 'Error al eliminar');
             }
 
-            // Refrescar datos
             await refrescar();
+            toast('Registro eliminado', 'success');
             return { exito: true };
         } catch (err) {
-            alert(err.message);
+            toastError(err.message);
             return { exito: false, error: err.message };
         }
     }, [recursoApi, refrescar]);
@@ -255,6 +282,7 @@ export function useGestionCRUD({
         guardando,
         errorGuardado,
         setErrorGuardado,
+        erroresCampos,
         pagina,
         setPagina,
         meta,

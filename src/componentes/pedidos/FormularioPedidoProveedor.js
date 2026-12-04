@@ -2,194 +2,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import useSWR, { mutate } from 'swr';
 import { useRouter } from 'next/navigation';
-import { Plus, Trash2, Save, UserPlus, X, Search, AlertCircle, ArrowRight } from 'lucide-react';
+import { Plus, Trash2, Save, X, Search, AlertCircle } from 'lucide-react';
 import "react-day-picker/style.css";
 import { DayPicker } from "react-day-picker";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { BaseQuickCreateModal } from "@/componentes/modales/ModalCreacionRapida";
-
-
-// --- MODAL DE BÚSQUEDA DE PROVEEDORES (NUEVO) ---
-function ProveedorSearchModal({ isOpen, onClose, onSelect, onCreateNew, proveedores = [], initialSearch = '' }) {
-  const [search, setSearch] = useState(initialSearch);
-
-
-
-  const filteredProveedores = useMemo(() => {
-    if (!proveedores) return [];
-    return proveedores.filter(p => {
-      const matchesText = !search ||
-        p.nombre?.toLowerCase().includes(search.toLowerCase()) ||
-        p.email?.toLowerCase().includes(search.toLowerCase());
-      return matchesText;
-    }).slice(0, 50);
-  }, [proveedores, search]);
-
-  if (!isOpen) return null;
-
-  return (
-    <div className="modal modal-open z-50">
-      <div className="modal-box w-11/12 max-w-4xl h-[80vh] flex flex-col">
-        <div className="flex justify-between items-center mb-4">
-          <h3 className="font-bold text-lg flex items-center gap-2">
-            <Search className="w-5 h-5" /> Buscar Proveedor
-          </h3>
-          <button onClick={onClose} className="btn btn-sm btn-circle btn-ghost"><X className="w-5 h-5" /></button>
-        </div>
-
-        <div className="join w-full mb-4">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Escribe nombre o email..."
-            className="input input-bordered join-item w-full"
-            autoFocus
-          />
-          <button
-            className="btn btn-primary join-item"
-            onClick={() => onCreateNew(search)}
-          >
-            <Plus className="w-4 h-4" /> Crear Nuevo
-          </button>
-        </div>
-
-        <div className="overflow-auto flex-1 bg-base-100 border rounded-lg">
-          <table className="table table-pin-rows w-full">
-            <thead>
-              <tr>
-                <th>Nombre</th>
-                <th>Email</th>
-                <th>Teléfono</th>
-                <th className="text-right">Acción</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredProveedores.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="text-center py-10 text-gray-500">
-                    <p>No se encontraron proveedores.</p>
-                    <button onClick={() => onCreateNew(search)} className="btn btn-link btn-sm mt-2">
-                      Crear &quot;{search}&quot; ahora
-                    </button>
-                  </td>
-                </tr>
-              ) : (
-                filteredProveedores.map((prov) => (
-                  <tr key={prov.id} className="hover:bg-base-200 cursor-pointer transition-colors" onClick={() => onSelect(prov)}>
-                    <td className="font-bold">{prov.nombre}</td>
-                    <td>{prov.email || '-'}</td>
-                    <td>{prov.telefono || '-'}</td>
-                    <td className="text-right">
-                      <button className="btn btn-xs btn-ghost"><ArrowRight className="w-4 h-4" /></button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="modal-action mt-4">
-          <button className="btn" onClick={onClose}>Cancelar</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// --- MODAL DE BÚSQUEDA DE REFERENCIAS ---
-function ReferenciaSearchModal({ isOpen, onClose, onSelect, onCreateNew, referencias = [], initialSearch = '', materialFilter = '' }) {
-  const [search, setSearch] = useState(initialSearch);
-
-
-
-  const filteredRefs = useMemo(() => {
-    if (!referencias) return [];
-    return referencias.filter(r => {
-      const matchesText = !search ||
-        r.referencia?.toLowerCase().includes(search.toLowerCase()) ||
-        (r.ancho && r.ancho.toString().includes(search));
-      return matchesText;
-    }).slice(0, 50);
-  }, [referencias, search]);
-
-  if (!isOpen) return null;
-
-  return (
-    <div className="modal modal-open z-50">
-      <div className="modal-box w-11/12 max-w-4xl h-[80vh] flex flex-col">
-        <div className="flex justify-between items-center mb-4">
-          <h3 className="font-bold text-lg flex items-center gap-2">
-            <Search className="w-5 h-5" /> Buscar Referencia
-            {materialFilter && <span className="badge badge-ghost text-xs font-normal">Filtro sugerido: {materialFilter}</span>}
-          </h3>
-          <button onClick={onClose} className="btn btn-sm btn-circle btn-ghost"><X className="w-5 h-5" /></button>
-        </div>
-
-        <div className="join w-full mb-4">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Escribe nombre, ancho..."
-            className="input input-bordered join-item w-full"
-            autoFocus
-          />
-          <button
-            className="btn btn-primary join-item"
-            onClick={() => onCreateNew(search)}
-          >
-            <Plus className="w-4 h-4" /> Crear Nueva
-          </button>
-        </div>
-
-        <div className="overflow-auto flex-1 bg-base-100 border rounded-lg">
-          <table className="table table-pin-rows w-full">
-            <thead>
-              <tr>
-                <th>Referencia</th>
-                <th>Ancho</th>
-                <th>Lonas</th>
-                <th>Peso/m</th>
-                <th className="text-right">Acción</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredRefs.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="text-center py-10 text-gray-500">
-                    <p>No se encontraron referencias.</p>
-                    <button onClick={() => onCreateNew(search)} className="btn btn-link btn-sm mt-2">
-                      Crear &quot;{search}&quot; ahora
-                    </button>
-                  </td>
-                </tr>
-              ) : (
-                filteredRefs.map((ref) => (
-                  <tr key={ref.id} className="hover:bg-base-200 cursor-pointer transition-colors" onClick={() => onSelect(ref)}>
-                    <td className="font-bold">{ref.referencia}</td>
-                    <td>{ref.ancho ? `${ref.ancho} mm` : '-'}</td>
-                    <td>{ref.lonas || '-'}</td>
-                    <td>{ref.pesoPorMetroLineal ? `${ref.pesoPorMetroLineal} kg` : '-'}</td>
-                    <td className="text-right">
-                      <button className="btn btn-xs btn-ghost"><ArrowRight className="w-4 h-4" /></button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="modal-action mt-4">
-          <button className="btn" onClick={onClose}>Cancelar</button>
-        </div>
-      </div>
-    </div>
-  );
-}
+import ModalBusqueda from "@/componentes/compuestos/ModalBusqueda";
 
 // --- COMPONENTE PRINCIPAL ---
 
@@ -230,7 +49,7 @@ export default function PedidoProveedorForm({ tipo, initialData = null }) {
       numeroContenedor: data.numeroContenedor || '',
       naviera: data.naviera || '',
       fechaLlegadaEstimada: data.fechaLlegadaEstimada ? new Date(data.fechaLlegadaEstimada) : null,
-      bobinas: data.bobinas.map(b => ({
+      bobinas: (data.bobinas ?? []).map(b => ({
         ...b,
         referenciaId: b.referenciaId || '',
         referenciaNombre: b.referencia?.referencia || b.referencia?.nombre || '',
@@ -250,7 +69,7 @@ export default function PedidoProveedorForm({ tipo, initialData = null }) {
   const { data: proveedores } = useSWR('/api/proveedores');
   const { data: materiales, error: matError } = useSWR('/api/materiales');
   const { data: referencias } = useSWR('/api/configuracion/referencias');
-  const { data: tarifas, error: tarifasError } = useSWR('/api/precios');
+  const { data: tarifas } = useSWR('/api/precios');
 
   const pvcColors = ['Blanco', 'Verde', 'Azul', 'Rojo'];
 
@@ -296,8 +115,9 @@ export default function PedidoProveedorForm({ tipo, initialData = null }) {
   };
 
   const handleBobinaChange = (index, field, value) => {
-    const newBobinas = [...formData.bobinas];
-    newBobinas[index][field] = value;
+    const newBobinas = formData.bobinas.map((b, i) =>
+      i === index ? { ...b, [field]: value } : b
+    );
     setFormData(prev => ({ ...prev, bobinas: newBobinas }));
   };
 
@@ -413,6 +233,7 @@ export default function PedidoProveedorForm({ tipo, initialData = null }) {
       router.push('/proveedores');
     } catch (err) {
       setError(err.message);
+    } finally {
       setIsLoading(false);
     }
   };
@@ -578,18 +399,6 @@ export default function PedidoProveedorForm({ tipo, initialData = null }) {
                             {!bobina.referenciaId && <span className="text-xs text-warning mt-1 flex items-center gap-1"><AlertCircle className="w-3 h-3" /> Selecciona ref.</span>}
                           </div>
                         </td>
-                        {/* Columna de Cantidad */}
-                        <td className="border p-2">
-                          <input
-                            type="number"
-                            min="1"
-                            className="w-16 p-1 border rounded text-center font-bold text-blue-600"
-                            // ↓↓↓ ESTA ES LA CLAVE DEL ERROR ↓↓↓
-                            value={bobina.cantidad}
-                            onChange={(e) => handleBobinaChange(index, 'cantidad', e.target.value)}
-                          />
-                        </td>
-
                         {formData.material === 'PVC' && (
                           <td>
                             <select value={bobina.color || ''} onChange={(e) => handleBobinaChange(index, 'color', e.target.value)} className="select select-bordered select-sm w-24" required>
@@ -598,6 +407,16 @@ export default function PedidoProveedorForm({ tipo, initialData = null }) {
                             </select>
                           </td>
                         )}
+                        {/* Columna de Cantidad */}
+                        <td className="border p-2">
+                          <input
+                            type="number"
+                            min="1"
+                            className="w-16 p-1 border rounded text-center font-bold text-blue-600"
+                            value={bobina.cantidad}
+                            onChange={(e) => handleBobinaChange(index, 'cantidad', e.target.value)}
+                          />
+                        </td>
 
                         <td><input type="number" step="0.1" placeholder="0" value={bobina.ancho || ''} onChange={(e) => handleBobinaChange(index, 'ancho', e.target.value)} className="input input-bordered input-sm w-20" /></td>
                         <td><input type="number" step="0.1" placeholder="0" value={bobina.largo || ''} onChange={(e) => handleBobinaChange(index, 'largo', e.target.value)} className="input input-bordered input-sm w-20" /></td>
@@ -639,20 +458,60 @@ export default function PedidoProveedorForm({ tipo, initialData = null }) {
       </form>
 
       {/* MODALS */}
-      <ReferenciaSearchModal
-        key={refSearchModalOpen}
-        isOpen={refSearchModalOpen} onClose={() => setRefSearchModalOpen(false)}
-        onSelect={handleSelectReferencia} onCreateNew={handleCreateNewReferencia}
-        referencias={referencias} initialSearch={formData.bobinas[activeRowIndex]?.referenciaNombre || ''}
-        materialFilter={formData.material}
-      />
+      {(() => {
+        const activeBobina = activeRowIndex !== null ? formData.bobinas[activeRowIndex] : null;
+        const espesorActivo = activeBobina?.espesor ? parseFloat(activeBobina.espesor) : null;
+        const refsParaModal = (referencias || []).filter(r =>
+          espesorActivo === null || r.espesoreGoma === null || r.espesoreGoma === undefined || r.espesoreGoma === espesorActivo
+        );
+        const hayFiltroEspesor = espesorActivo !== null && (referencias || []).some(r => r.espesoreGoma != null);
+        return (
+          <ModalBusqueda
+            abierto={refSearchModalOpen}
+            alCerrar={() => setRefSearchModalOpen(false)}
+            alSeleccionar={handleSelectReferencia}
+            alCrearNuevo={handleCreateNewReferencia}
+            items={refsParaModal}
+            camposBusqueda={['referencia', 'ancho']}
+            titulo={`Buscar Referencia${formData.material ? ` — ${formData.material}` : ''}${hayFiltroEspesor ? ` · ${espesorActivo} mm` : ''}`}
+            placeholder="Referencia, ancho..."
+            textoCrear="Crear Nueva Referencia"
+            busquedaInicial={activeBobina?.referenciaNombre || ''}
+            renderItem={(ref) => (
+              <div className="flex-1">
+                <div className="font-bold">{ref.referencia}</div>
+                <div className="flex gap-3 text-sm opacity-70">
+                  {ref.espesoreGoma && <span className="font-semibold text-primary">{ref.espesoreGoma} mm esp.</span>}
+                  {ref.ancho && <span>{ref.ancho} mm ancho</span>}
+                  {ref.lonas && <span>{ref.lonas} lonas</span>}
+                  {ref.pesoPorMetroLineal && <span>{ref.pesoPorMetroLineal} kg/m</span>}
+                </div>
+              </div>
+            )}
+          />
+        );
+      })()}
 
-      {/* MODAL DE BÚSQUEDA DE PROVEEDOR (NUEVO) */}
-      <ProveedorSearchModal
-        key={provSearchModalOpen}
-        isOpen={provSearchModalOpen} onClose={() => setProvSearchModalOpen(false)}
-        onSelect={handleSelectProveedor} onCreateNew={handleCreateNewProveedor}
-        proveedores={proveedores} initialSearch={proveedorBusqueda}
+      <ModalBusqueda
+        abierto={provSearchModalOpen}
+        alCerrar={() => setProvSearchModalOpen(false)}
+        alSeleccionar={handleSelectProveedor}
+        alCrearNuevo={handleCreateNewProveedor}
+        items={proveedores || []}
+        camposBusqueda={['nombre', 'email']}
+        titulo="Buscar Proveedor"
+        placeholder="Nombre o email..."
+        textoCrear="Crear Nuevo Proveedor"
+        busquedaInicial={proveedorBusqueda}
+        renderItem={(prov) => (
+          <div className="flex-1">
+            <div className="font-bold">{prov.nombre}</div>
+            <div className="flex gap-3 text-sm opacity-70">
+              {prov.email && <span>{prov.email}</span>}
+              {prov.telefono && <span>{prov.telefono}</span>}
+            </div>
+          </div>
+        )}
       />
 
       {modalState?.type === 'PROVEEDOR' && (
