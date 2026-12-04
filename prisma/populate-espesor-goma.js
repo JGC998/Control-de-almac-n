@@ -4,7 +4,7 @@
  *
  * Ejecutar una sola vez:  node prisma/populate-espesor-goma.js
  */
-const { PrismaClient } = require('../src/generated/prisma');
+const { PrismaClient } = require('@prisma/client');
 const db = new PrismaClient();
 
 async function main() {
