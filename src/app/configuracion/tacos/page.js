@@ -165,7 +165,7 @@ export default function TacosPage() {
       {!isLoading && !error && grupos.map(grupo => (
         <div key={grupo.valor} className="card bg-base-100 shadow border border-base-200">
           <div className="card-body py-4">
-            <div className="flex items-center gap-2 mb-3">
+            <div className="flex items-center gap-2 mb-4">
               <span className={`badge ${grupo.color}`}>{grupo.etiqueta}</span>
               <span className="text-xs text-base-content/40">{grupo.items.length} taco{grupo.items.length !== 1 ? 's' : ''}</span>
             </div>
@@ -173,64 +173,49 @@ export default function TacosPage() {
             {grupo.items.length === 0 ? (
               <p className="text-sm text-base-content/40 py-2">Sin tacos {grupo.etiqueta.toLowerCase()}s configurados.</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="table table-sm w-full">
-                  <thead>
-                    <tr>
-                      <th>Altura</th>
-                      <th className="text-right">€/metro</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {grupo.items.map(taco => (
-                      <tr key={taco.id} className="hover">
-                        <td>
-                          <span className="font-mono font-semibold">{taco.altura} mm</span>
-                        </td>
-                        <td className="text-right">
-                          {editandoPrecio === taco.id ? (
-                            <div className="flex items-center justify-end gap-1.5">
-                              <input
-                                type="number"
-                                className="input input-xs input-bordered w-24 font-mono text-right"
-                                min={0} step={0.01}
-                                value={precioEdit}
-                                onChange={e => setPrecioEdit(e.target.value)}
-                                onKeyDown={e => { if (e.key === 'Enter') guardarPrecio(taco.id); if (e.key === 'Escape') setEditandoPrecio(null); }}
-                                autoFocus
-                              />
-                              <button
-                                className="btn btn-xs btn-primary"
-                                onClick={() => guardarPrecio(taco.id)}
-                                disabled={guardandoPrecio}
-                              >
-                                {guardandoPrecio ? <span className="loading loading-spinner loading-xs" /> : <Save className="w-3 h-3" />}
-                              </button>
-                              <button className="btn btn-xs btn-ghost" onClick={() => setEditandoPrecio(null)}>
-                                <X className="w-3 h-3" />
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              className="font-mono font-semibold hover:text-primary transition-colors group flex items-center gap-1 ml-auto"
-                              onClick={() => abrirEditarPrecio(taco)}
-                              title="Editar precio"
-                            >
-                              {formatCurrency(taco.precioMetro)}
-                              <Pencil className="w-3 h-3 opacity-0 group-hover:opacity-40 transition-opacity" />
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                {grupo.items.map(taco => (
+                  <div key={taco.id} className="bg-base-50 border border-base-200 rounded-xl p-3 flex flex-col items-center gap-1.5 hover:border-base-300 transition-colors group">
+                    <span className="text-2xl font-black font-mono text-base-content leading-none">{taco.altura}</span>
+                    <span className="text-xs text-base-content/40 font-medium">mm</span>
+                    <div className="mt-1 w-full border-t border-base-200 pt-2">
+                      {editandoPrecio === taco.id ? (
+                        <div className="flex flex-col items-center gap-1.5">
+                          <input
+                            type="number"
+                            className="input input-xs input-bordered w-full font-mono text-center"
+                            min={0} step={0.01}
+                            value={precioEdit}
+                            onChange={e => setPrecioEdit(e.target.value)}
+                            onKeyDown={e => { if (e.key === 'Enter') guardarPrecio(taco.id); if (e.key === 'Escape') setEditandoPrecio(null); }}
+                            autoFocus
+                          />
+                          <div className="flex gap-1">
+                            <button className="btn btn-xs btn-primary" onClick={() => guardarPrecio(taco.id)} disabled={guardandoPrecio}>
+                              {guardandoPrecio ? <span className="loading loading-spinner loading-xs" /> : <Save className="w-3 h-3" />}
                             </button>
-                          )}
-                        </td>
-                        <td className="text-right w-10">
-                          <button className="btn btn-xs btn-ghost text-error" onClick={() => handleEliminar(taco.id)} title="Eliminar">
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                            <button className="btn btn-xs btn-ghost" onClick={() => setEditandoPrecio(null)}><X className="w-3 h-3" /></button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          className="w-full text-center font-mono font-semibold text-sm hover:text-primary transition-colors flex items-center justify-center gap-1"
+                          onClick={() => abrirEditarPrecio(taco)}
+                          title="Editar precio"
+                        >
+                          {formatCurrency(taco.precioMetro)}
+                          <Pencil className="w-2.5 h-2.5 opacity-0 group-hover:opacity-40 transition-opacity" />
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      className="btn btn-xs btn-ghost text-error opacity-0 group-hover:opacity-100 transition-opacity w-full mt-0.5"
+                      onClick={() => handleEliminar(taco.id)}
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
               </div>
             )}
           </div>

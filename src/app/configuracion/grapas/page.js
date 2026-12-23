@@ -499,38 +499,30 @@ function SeccionGrapasFabricante() {
         ) : !grapas || grapas.length === 0 ? (
           <div className="text-center py-8 text-base-content/40 text-sm">No hay referencias de fabricante configuradas.</div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="table table-sm w-full">
-              <thead>
-                <tr>
-                  <th>Modelo</th>
-                  <th>Fabricante</th>
-                  <th>Descripción</th>
-                  <th className="text-right">€/metro</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {grapas.map(g => (
-                  <tr key={g.id} className="hover">
-                    <td className="font-semibold">{g.nombre}</td>
-                    <td>
-                      {g.fabricante
-                        ? <span className="badge badge-ghost badge-sm">{g.fabricante}</span>
-                        : <span className="text-base-content/30">—</span>}
-                    </td>
-                    <td className="text-sm text-base-content/50 max-w-[200px] truncate">{g.descripcion ?? '—'}</td>
-                    <td className="text-right font-mono font-semibold">{formatCurrency(g.precioMetro)}</td>
-                    <td className="text-right">
-                      <div className="flex gap-1 justify-end">
-                        <button className="btn btn-xs btn-ghost" onClick={() => abrirEditar(g)}><Pencil className="w-3.5 h-3.5" /></button>
-                        <button className="btn btn-xs btn-ghost text-error" onClick={() => handleEliminar(g.id)}><Trash2 className="w-3.5 h-3.5" /></button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {grapas.map(g => (
+              <div key={g.id} className="bg-base-50 border border-base-200 rounded-xl p-4 flex flex-col gap-2 hover:border-base-300 transition-colors">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex-1 min-w-0">
+                    <div className="font-bold text-sm truncate">{g.nombre}</div>
+                    {g.fabricante
+                      ? <span className="badge badge-ghost badge-xs mt-0.5">{g.fabricante}</span>
+                      : <span className="text-xs text-base-content/25">Sin fabricante</span>}
+                  </div>
+                  <div className="flex gap-0.5 shrink-0">
+                    <button className="btn btn-xs btn-ghost" onClick={() => abrirEditar(g)} title="Editar"><Pencil className="w-3.5 h-3.5" /></button>
+                    <button className="btn btn-xs btn-ghost text-error" onClick={() => handleEliminar(g.id)} title="Eliminar"><Trash2 className="w-3.5 h-3.5" /></button>
+                  </div>
+                </div>
+                {g.descripcion && (
+                  <p className="text-xs text-base-content/50 leading-relaxed line-clamp-2">{g.descripcion}</p>
+                )}
+                <div className="mt-auto pt-2.5 border-t border-base-200 flex items-center justify-between">
+                  <span className="text-xs text-base-content/40">€/metro</span>
+                  <span className="font-mono font-bold">{formatCurrency(g.precioMetro)}</span>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>
