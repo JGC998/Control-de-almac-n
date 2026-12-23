@@ -166,7 +166,7 @@ export async function POST(request) {
 
       } catch (err) {
         logApiError(err, `tracking sync: importacion ${imp.id}`);
-        return { id: imp.id, status: 'error', message: err.message };
+        return { id: imp.id, status: 'error', message: 'Error interno procesando contenedor' };
       }
     };
 
