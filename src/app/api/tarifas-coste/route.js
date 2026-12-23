@@ -48,7 +48,7 @@ export async function PUT(request) {
 // POST /api/tarifas-coste — backfill inicial desde TarifaMaterial
 export async function POST() {
   try {
-    const tarifas = await db.tarifaMaterial.findMany();
+    const tarifas = await db.tarifaMaterial.findMany({ take: 2000 });
     let migrados = 0;
     for (const t of tarifas) {
       const colorVal   = t.color   || null;
