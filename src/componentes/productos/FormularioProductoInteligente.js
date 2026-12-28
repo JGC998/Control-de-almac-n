@@ -53,6 +53,17 @@ export default function FormularioProductoInteligente({ productoAEditar, onGuard
   const [tacosConfigObj, setTacosConfigObj] = useState(null);
   const [mostrarModalTacos, setMostrarModalTacos] = useState(false);
 
+  // Auto-nombre
+  const [nombreAdicional, setNombreAdicional] = useState('');
+  const [nombreManual, setNombreManual] = useState(false);
+  const nombreManualRef = useRef(false);
+  nombreManualRef.current = nombreManual;
+
+  // Precio venta sincronizado con coste hasta que el usuario lo edite
+  const [precioVentaManual, setPrecioVentaManual] = useState(false);
+  const precioVentaManualRef = useRef(false);
+  precioVentaManualRef.current = precioVentaManual;
+
   const costeVulcanizadoMetro = configData?.costeVulcanizadoMetro ?? 0;
   const modelosGrapa = modelosGrapaData?.modelos ?? [];
 
@@ -116,6 +127,8 @@ export default function FormularioProductoInteligente({ productoAEditar, onGuard
       try {
         setTacosConfigObj(productoAEditar.tacosConfig ? JSON.parse(productoAEditar.tacosConfig) : null);
       } catch { setTacosConfigObj(null); }
+      setNombreManual(true);
+      setPrecioVentaManual(!!(productoAEditar.precioVenta ?? productoAEditar.precioUnitario));
     }
   }, [productoAEditar?.id]);
 
@@ -306,6 +319,35 @@ export default function FormularioProductoInteligente({ productoAEditar, onGuard
     if (tarifa) aplicarTarifa(tarifa);
   }, [opciones.tarifas, form.acabado, form.color]);
 
+  // Auto-nombre: subfamiliaAbrev - Fabricante - Ref - [Adicional]
+  function getSubfamiliaAbrev(subfamiliaId, fams) {
+    for (const fam of fams) {
+      for (const sub of fam.subfamilias ?? []) {
+        if (sub.id === subfamiliaId) {
+          return sub.nombre.trim().split(/\s+/).map(w => w[0]?.toUpperCase() ?? '').join('');
+        }
+      }
+    }
+    return '';
+  }
+
+  useEffect(() => {
+    if (nombreManualRef.current) return;
+    const partes = [];
+    if (form.subfamiliaId) {
+      const abrev = getSubfamiliaAbrev(form.subfamiliaId, familias);
+      if (abrev) partes.push(abrev);
+    }
+    if (form.fabricanteId) {
+      const fab = fabricantes.find(f => f.id === form.fabricanteId);
+      if (fab?.nombre) partes.push(fab.nombre.toUpperCase());
+    }
+    if (form.referenciaFabricante?.trim()) partes.push(form.referenciaFabricante.trim());
+    if (nombreAdicional.trim()) partes.push(nombreAdicional.trim().toUpperCase());
+    if (partes.length >= 2) setForm(f => ({ ...f, nombre: partes.join(' - ') }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.subfamiliaId, form.fabricanteId, form.referenciaFabricante, nombreAdicional, familias, fabricantes]);
+
   function calcPrecio(tarifa, anchoMm, largoMm, tipo, grapa, tacos, costeVulc) {
     const a = parseFloat(anchoMm) / 1000 || 0;
     const l = parseFloat(largoMm) / 1000 || 0;
@@ -324,6 +366,7 @@ export default function FormularioProductoInteligente({ productoAEditar, onGuard
     setOpciones(prev => ({ ...prev, tarifa }));
     const lonasForm = tarifa.lonas != null ? String(tarifa.lonas) : 'null';
     const { tipo, grapa, tacos, costeVulc } = confeccionRef.current;
+    const pVentaManual = precioVentaManualRef.current;
     setForm(f => {
       const a = parseFloat(f.ancho) / 1000 || 0;
       const l = parseFloat(f.largo) / 1000 || 0;
@@ -333,6 +376,7 @@ export default function FormularioProductoInteligente({ productoAEditar, onGuard
           ...f,
           lonas: lonasForm,
           precioUnitario: precio.toFixed(2),
+          precioVenta:    pVentaManual ? f.precioVenta : precio.toFixed(2),
           pesoUnitario:   (tarifa.peso * a * l).toFixed(3),
         };
       }
@@ -342,6 +386,7 @@ export default function FormularioProductoInteligente({ productoAEditar, onGuard
 
   function handleDimensionChange(campo, valor) {
     const { tipo, grapa, tacos, costeVulc } = confeccionRef.current;
+    const pVentaManual = precioVentaManualRef.current;
     setForm(f => {
       const next = { ...f, [campo]: valor };
       if (opciones.tarifa && (campo === 'ancho' || campo === 'largo')) {
@@ -352,6 +397,7 @@ export default function FormularioProductoInteligente({ productoAEditar, onGuard
         const precio = calcPrecio(opciones.tarifa, ancho, largo, tipo, grapa, tacos, costeVulc);
         if (precio !== null) {
           next.precioUnitario = precio.toFixed(2);
+          if (!pVentaManual) next.precioVenta = precio.toFixed(2);
           next.pesoUnitario   = (opciones.tarifa.peso * a * l).toFixed(3);
         }
       }
@@ -362,7 +408,14 @@ export default function FormularioProductoInteligente({ productoAEditar, onGuard
   function recalcFromConfeccion(tipo, grapa, tacos) {
     if (!opciones.tarifa) return;
     const precio = calcPrecio(opciones.tarifa, form.ancho, form.largo, tipo, grapa, tacos, costeVulcanizadoMetro);
-    if (precio !== null) setForm(f => ({ ...f, precioUnitario: precio.toFixed(2) }));
+    if (precio !== null) {
+      const pVentaManual = precioVentaManualRef.current;
+      setForm(f => ({
+        ...f,
+        precioUnitario: precio.toFixed(2),
+        ...(pVentaManual ? {} : { precioVenta: precio.toFixed(2) }),
+      }));
+    }
   }
 
   function handleTipoConfeccionChange(tipo) {
@@ -468,19 +521,6 @@ export default function FormularioProductoInteligente({ productoAEditar, onGuard
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      {/* Nombre */}
-      <div className="form-control">
-        <label className="label"><span className="label-text font-medium">Nombre *</span></label>
-        <input
-          type="text"
-          value={form.nombre}
-          onChange={e => setForm(f => ({ ...f, nombre: e.target.value }))}
-          placeholder="Ej: Banda Goma 8mm 1000mm"
-          className="input input-bordered"
-          required
-        />
-      </div>
-
       {/* Descripción (para accesorios / cordones) */}
       {esAccesorio && (
         <div className="form-control">
@@ -722,13 +762,17 @@ export default function FormularioProductoInteligente({ productoAEditar, onGuard
       <div className="form-control">
         <label className="label">
           <span className="label-text font-medium">Precio de venta a fabricante (€)</span>
+          {tieneTarifa && !precioVentaManual && <span className="label-text-alt text-success text-xs">= Coste ✓</span>}
         </label>
         <input
           type="number" min="0" step="0.01"
           value={form.precioVenta}
-          onChange={e => setForm(f => ({ ...f, precioVenta: e.target.value }))}
+          onChange={e => {
+            setPrecioVentaManual(true);
+            setForm(f => ({ ...f, precioVenta: e.target.value }));
+          }}
           placeholder="0.00"
-          className="input input-bordered"
+          className={`input input-bordered ${tieneTarifa && !precioVentaManual ? 'input-success' : ''}`}
         />
       </div>
       <div className="form-control">
@@ -790,6 +834,46 @@ export default function FormularioProductoInteligente({ productoAEditar, onGuard
           placeholder="Opcional"
           className="input input-bordered"
         />
+      </div>
+
+      {/* Nombre adicional (sufijo libre) */}
+      <div className="form-control">
+        <label className="label"><span className="label-text">Nombre adicional</span></label>
+        <input
+          type="text"
+          value={nombreAdicional}
+          onChange={e => setNombreAdicional(e.target.value)}
+          placeholder="Ej: RECTANGULAR, CUADRADO… (opcional)"
+          className="input input-bordered"
+        />
+      </div>
+
+      {/* Nombre del producto — auto-generado, editable */}
+      <div className="form-control">
+        <label className="label">
+          <span className="label-text font-medium">Nombre del producto *</span>
+          {!nombreManual && <span className="label-text-alt text-info text-xs">Auto ✓</span>}
+        </label>
+        <input
+          type="text"
+          value={form.nombre}
+          onChange={e => {
+            setNombreManual(true);
+            setForm(f => ({ ...f, nombre: e.target.value }));
+          }}
+          placeholder="Se genera automáticamente"
+          className={`input input-bordered ${!nombreManual ? 'input-info' : ''}`}
+          required
+        />
+        {nombreManual && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs mt-1 w-fit"
+            onClick={() => setNombreManual(false)}
+          >
+            ↺ Regenerar automáticamente
+          </button>
+        )}
       </div>
 
       {/* Aviso si no hay tarifa — no mostrar mientras hay selectors pendientes */}
