@@ -621,8 +621,8 @@ export default function FormularioProductoInteligente({ productoAEditar, onGuard
         </div>
       )}
 
-      {/* Confección (grapa / vulcanizada / abierta) — solo para bandas con espesor */}
-      {mostrarMaterial && form.espesor && (
+      {/* Confección (grapa / vulcanizada / abierta) — solo para PVC */}
+      {mostrarMaterial && form.espesor && form.material === 'PVC' && (
         <div className="form-control">
           <label className="label"><span className="label-text font-medium">Confección</span></label>
           <select
@@ -638,7 +638,7 @@ export default function FormularioProductoInteligente({ productoAEditar, onGuard
       )}
 
       {/* Modelo de grapa */}
-      {mostrarMaterial && form.espesor && tipoConfeccion === 'GRAPA' && (
+      {mostrarMaterial && form.espesor && form.material === 'PVC' && tipoConfeccion === 'GRAPA' && (
         <div className="form-control">
           <label className="label"><span className="label-text font-medium">Modelo de grapa</span></label>
           {modelosCompatibles.length === 0 ? (
@@ -661,8 +661,8 @@ export default function FormularioProductoInteligente({ productoAEditar, onGuard
         </div>
       )}
 
-      {/* Tacos */}
-      {mostrarMaterial && form.espesor && (
+      {/* Tacos — solo para PVC */}
+      {mostrarMaterial && form.espesor && form.material === 'PVC' && (
         <div className="form-control">
           <label className="label"><span className="label-text font-medium">Tacos</span></label>
           {tacosConfigObj ? (
