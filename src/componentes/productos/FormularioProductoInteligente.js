@@ -59,6 +59,34 @@ export default function FormularioProductoInteligente({ productoAEditar, onGuard
   const nombreManualRef = useRef(false);
   nombreManualRef.current = nombreManual;
 
+  // Detección de duplicados
+  const [duplicados, setDuplicados] = useState([]);
+  const duplicadosTimer = useRef(null);
+
+  useEffect(() => {
+    if (productoAEditar) return; // solo en creación
+    clearTimeout(duplicadosTimer.current);
+    // Necesitamos al menos fabricante + material + espesor O dimensiones para buscar
+    const tieneDatos = form.fabricanteId && form.material && (form.espesor || (form.ancho && form.largo));
+    if (!tieneDatos) { setDuplicados([]); return; }
+
+    duplicadosTimer.current = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ limit: 5 });
+        if (form.fabricanteId) params.set('fabricanteId', form.fabricanteId);
+        if (form.material)     params.set('material', form.material);
+        if (form.espesor)      params.set('espesor', form.espesor);
+        if (form.ancho)        params.set('ancho', form.ancho);
+        if (form.largo)        params.set('largo', form.largo);
+        const res = await fetch(`/api/productos?${params}`);
+        const data = await res.json();
+        setDuplicados((data.data ?? data.productos ?? data ?? []).slice(0, 5));
+      } catch { setDuplicados([]); }
+    }, 600);
+
+    return () => clearTimeout(duplicadosTimer.current);
+  }, [form.fabricanteId, form.material, form.espesor, form.ancho, form.largo, productoAEditar]);
+
   // Precio venta sincronizado con coste hasta que el usuario lo edite
   const [precioVentaManual, setPrecioVentaManual] = useState(false);
   const precioVentaManualRef = useRef(false);
@@ -875,6 +903,19 @@ export default function FormularioProductoInteligente({ productoAEditar, onGuard
           </button>
         )}
       </div>
+
+      {/* Alerta de posibles duplicados */}
+      {!productoAEditar && duplicados.length > 0 && (
+        <div className="alert alert-warning text-sm flex-col items-start gap-1">
+          <p className="font-semibold">⚠️ Posibles productos duplicados ({duplicados.length}):</p>
+          <ul className="list-disc list-inside text-xs space-y-0.5">
+            {duplicados.map(d => (
+              <li key={d.id}><strong>{d.nombre}</strong></li>
+            ))}
+          </ul>
+          <p className="text-xs opacity-70">Comprueba que no estás creando un producto que ya existe.</p>
+        </div>
+      )}
 
       {/* Aviso si no hay tarifa — no mostrar mientras hay selectors pendientes */}
       {mostrarMaterial && form.material && form.espesor && !tieneTarifa && !cargando &&

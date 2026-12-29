@@ -19,11 +19,11 @@ function TablaDatos({ datos, propuesta, fabricantes, familias }) {
   const [modoEdicion, setModoEdicion] = useState(false);
   const [asignaciones, setAsignaciones] = useState({});
   const [nombres, setNombres] = useState(() => {
-    // Para renombrar: pre-inicializar con los nombres propuestos
     const init = {};
     datos?.filas?.forEach(f => { if (f.nombrePropuesto) init[f.id] = f.nombrePropuesto; });
     return init;
   });
+  const [subfamiliaEdits, setSubfamiliaEdits] = useState({});
   const [guardando, setGuardando] = useState(false);
   const [guardadoOk, setGuardadoOk] = useState(false);
 
@@ -57,17 +57,28 @@ function TablaDatos({ datos, propuesta, fabricantes, familias }) {
   }
 
   async function guardarNombres() {
-    const cambios = datos.filas.filter(f => nombres[f.id] && nombres[f.id] !== f.nombreActual);
-    if (!cambios.length) return;
+    const cambiosNombre = datos.filas.filter(f => nombres[f.id] && nombres[f.id] !== f.nombreActual);
+    const cambiosSubfamilia = Object.entries(subfamiliaEdits).filter(([, v]) => v);
+    if (!cambiosNombre.length && !cambiosSubfamilia.length) return;
     setGuardando(true);
     try {
-      await Promise.all(cambios.map(f =>
-        fetch(`/api/productos/${f.id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ nombre: nombres[f.id] }),
-        })
-      ));
+      const ops = [
+        ...cambiosNombre.map(f =>
+          fetch(`/api/productos/${f.id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nombre: nombres[f.id] }),
+          })
+        ),
+        ...cambiosSubfamilia.map(([id, subfamiliaId]) =>
+          fetch(`/api/productos/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ subfamiliaId }),
+          })
+        ),
+      ];
+      await Promise.all(ops);
       setGuardadoOk(true);
     } catch {
       /* silencioso */
@@ -78,7 +89,8 @@ function TablaDatos({ datos, propuesta, fabricantes, familias }) {
 
   const nAsignadas = Object.values(asignaciones).filter(Boolean).length;
   const nRenombres = puedeRenombrar
-    ? datos.filas.filter(f => nombres[f.id] && nombres[f.id] !== f.nombreActual).length
+    ? datos.filas.filter(f => nombres[f.id] && nombres[f.id] !== f.nombreActual).length +
+      Object.values(subfamiliaEdits).filter(Boolean).length
     : 0;
 
   return (
@@ -100,7 +112,8 @@ function TablaDatos({ datos, propuesta, fabricantes, familias }) {
         <table className="table table-xs w-full">
           <thead>
             <tr>
-              {datos.columnas.filter(c => c.key !== 'nombrePropuesto').map(c => <th key={c.key}>{c.label}</th>)}
+              {datos.columnas.filter(c => c.key !== 'nombrePropuesto' && c.key !== 'subfamilia').map(c => <th key={c.key}>{c.label}</th>)}
+              {puedeRenombrar && <th className="text-purple-400/80">Subfamilia</th>}
               {puedeRenombrar && <th className="text-purple-400">Nombre propuesto (editable)</th>}
               {modoEdicion && <th>{puedeAsignarFabricante ? 'Fabricante' : 'Familia'}</th>}
             </tr>
@@ -110,9 +123,26 @@ function TablaDatos({ datos, propuesta, fabricantes, familias }) {
               const cambiado = puedeRenombrar && nombres[fila.id] && nombres[fila.id] !== fila.nombreActual;
               return (
                 <tr key={fila.id} className={cambiado ? 'bg-purple-500/10' : asignaciones[fila.id] ? 'bg-success/10' : ''}>
-                  {datos.columnas.filter(c => c.key !== 'nombrePropuesto').map(c => (
-                    <td key={c.key} className="max-w-[200px] truncate">{fila[c.key]}</td>
+                  {datos.columnas.filter(c => c.key !== 'nombrePropuesto' && c.key !== 'subfamilia').map(c => (
+                    <td key={c.key} className="max-w-[180px] truncate">{fila[c.key]}</td>
                   ))}
+                  {puedeRenombrar && (
+                    <td className="min-w-[160px]">
+                      <select
+                        className="select select-xs select-bordered w-full"
+                        value={subfamiliaEdits[fila.id] ?? ''}
+                        onChange={e => setSubfamiliaEdits(prev => ({ ...prev, [fila.id]: e.target.value || null }))}
+                        disabled={guardadoOk}
+                      >
+                        <option value="">{fila.subfamilia ?? '— Sin cambio —'}</option>
+                        {(familias ?? []).flatMap(f =>
+                          (f.subfamilias ?? []).map(s => (
+                            <option key={s.id} value={s.id}>{f.nombre} / {s.nombre}</option>
+                          ))
+                        )}
+                      </select>
+                    </td>
+                  )}
                   {puedeRenombrar && (
                     <td className="min-w-[220px]">
                       <input

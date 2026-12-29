@@ -18,6 +18,11 @@ export async function GET(request) {
     const familiaId = searchParams.get('familiaId');
     const soloAccesorios = searchParams.get('soloAccesorios') === 'true';
     const activoParam    = searchParams.get('activo'); // 'true' | 'false' | null (todos)
+    const fabricanteIdParam = searchParams.get('fabricanteId');
+    const materialParam     = searchParams.get('material');
+    const espesorParam      = searchParams.get('espesor');
+    const anchoParam        = searchParams.get('ancho');
+    const largoParam        = searchParams.get('largo');
 
     const whereClause = {};
     if (soloAccesorios) {
@@ -34,6 +39,11 @@ export async function GET(request) {
     if (familiaId) {
       whereClause.subfamilia = { familiaId };
     }
+    if (fabricanteIdParam) whereClause.fabricanteId = fabricanteIdParam;
+    if (materialParam)     whereClause.material = materialParam;
+    if (espesorParam)      whereClause.espesor = parseFloat(espesorParam);
+    if (anchoParam)        whereClause.ancho = parseFloat(anchoParam);
+    if (largoParam)        whereClause.largo = parseFloat(largoParam);
 
     // Búsqueda general
     if (q) {
