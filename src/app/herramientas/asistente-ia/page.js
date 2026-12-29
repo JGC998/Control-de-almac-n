@@ -18,6 +18,12 @@ const CHIPS = [
 function TablaDatos({ datos, propuesta, fabricantes, familias }) {
   const [modoEdicion, setModoEdicion] = useState(false);
   const [asignaciones, setAsignaciones] = useState({});
+  const [nombres, setNombres] = useState(() => {
+    // Para renombrar: pre-inicializar con los nombres propuestos
+    const init = {};
+    datos?.filas?.forEach(f => { if (f.nombrePropuesto) init[f.id] = f.nombrePropuesto; });
+    return init;
+  });
   const [guardando, setGuardando] = useState(false);
   const [guardadoOk, setGuardadoOk] = useState(false);
 
@@ -25,6 +31,7 @@ function TablaDatos({ datos, propuesta, fabricantes, familias }) {
 
   const puedeAsignarFabricante = propuesta?.tipo === 'asignar_fabricante';
   const puedeAsignarFamilia   = propuesta?.tipo === 'asignar_familia';
+  const puedeRenombrar        = propuesta?.tipo === 'renombrar_productos';
 
   async function guardarAsignaciones() {
     const entries = Object.entries(asignaciones).filter(([, v]) => v);
@@ -49,7 +56,30 @@ function TablaDatos({ datos, propuesta, fabricantes, familias }) {
     }
   }
 
+  async function guardarNombres() {
+    const cambios = datos.filas.filter(f => nombres[f.id] && nombres[f.id] !== f.nombreActual);
+    if (!cambios.length) return;
+    setGuardando(true);
+    try {
+      await Promise.all(cambios.map(f =>
+        fetch(`/api/productos/${f.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nombre: nombres[f.id] }),
+        })
+      ));
+      setGuardadoOk(true);
+    } catch {
+      /* silencioso */
+    } finally {
+      setGuardando(false);
+    }
+  }
+
   const nAsignadas = Object.values(asignaciones).filter(Boolean).length;
+  const nRenombres = puedeRenombrar
+    ? datos.filas.filter(f => nombres[f.id] && nombres[f.id] !== f.nombreActual).length
+    : 0;
 
   return (
     <div className="mt-3 rounded-xl border border-base-300 overflow-hidden text-sm">
@@ -66,52 +96,67 @@ function TablaDatos({ datos, propuesta, fabricantes, familias }) {
         )}
         {guardadoOk && <span className="text-xs text-success">✓ Guardado</span>}
       </div>
-      <div className="overflow-x-auto max-h-64">
+      <div className="overflow-x-auto max-h-96">
         <table className="table table-xs w-full">
           <thead>
             <tr>
-              {datos.columnas.map(c => <th key={c.key}>{c.label}</th>)}
+              {datos.columnas.filter(c => c.key !== 'nombrePropuesto').map(c => <th key={c.key}>{c.label}</th>)}
+              {puedeRenombrar && <th className="text-purple-400">Nombre propuesto (editable)</th>}
               {modoEdicion && <th>{puedeAsignarFabricante ? 'Fabricante' : 'Familia'}</th>}
             </tr>
           </thead>
           <tbody>
-            {datos.filas.slice(0, 50).map(fila => (
-              <tr key={fila.id} className={asignaciones[fila.id] ? 'bg-success/10' : ''}>
-                {datos.columnas.map(c => (
-                  <td key={c.key} className="max-w-[200px] truncate">{fila[c.key]}</td>
-                ))}
-                {modoEdicion && puedeAsignarFabricante && (
-                  <td>
-                    <select
-                      className="select select-xs select-bordered w-full"
-                      value={asignaciones[fila.id] ?? ''}
-                      onChange={e => setAsignaciones(prev => ({ ...prev, [fila.id]: e.target.value || null }))}
-                    >
-                      <option value="">— Sin cambio —</option>
-                      {(fabricantes ?? []).map(f => (
-                        <option key={f.id} value={f.id}>{f.nombre}</option>
-                      ))}
-                    </select>
-                  </td>
-                )}
-                {modoEdicion && puedeAsignarFamilia && (
-                  <td>
-                    <select
-                      className="select select-xs select-bordered w-full"
-                      value={asignaciones[fila.id] ?? ''}
-                      onChange={e => setAsignaciones(prev => ({ ...prev, [fila.id]: e.target.value || null }))}
-                    >
-                      <option value="">— Sin cambio —</option>
-                      {(familias ?? []).flatMap(f =>
-                        (f.subfamilias ?? []).map(s => (
-                          <option key={s.id} value={s.id}>{f.nombre} / {s.nombre}</option>
-                        ))
-                      )}
-                    </select>
-                  </td>
-                )}
-              </tr>
-            ))}
+            {datos.filas.slice(0, 60).map(fila => {
+              const cambiado = puedeRenombrar && nombres[fila.id] && nombres[fila.id] !== fila.nombreActual;
+              return (
+                <tr key={fila.id} className={cambiado ? 'bg-purple-500/10' : asignaciones[fila.id] ? 'bg-success/10' : ''}>
+                  {datos.columnas.filter(c => c.key !== 'nombrePropuesto').map(c => (
+                    <td key={c.key} className="max-w-[200px] truncate">{fila[c.key]}</td>
+                  ))}
+                  {puedeRenombrar && (
+                    <td className="min-w-[220px]">
+                      <input
+                        type="text"
+                        className="input input-xs input-bordered w-full font-mono"
+                        value={nombres[fila.id] ?? fila.nombreActual}
+                        onChange={e => setNombres(prev => ({ ...prev, [fila.id]: e.target.value }))}
+                        disabled={guardadoOk}
+                      />
+                    </td>
+                  )}
+                  {modoEdicion && puedeAsignarFabricante && (
+                    <td>
+                      <select
+                        className="select select-xs select-bordered w-full"
+                        value={asignaciones[fila.id] ?? ''}
+                        onChange={e => setAsignaciones(prev => ({ ...prev, [fila.id]: e.target.value || null }))}
+                      >
+                        <option value="">— Sin cambio —</option>
+                        {(fabricantes ?? []).map(f => (
+                          <option key={f.id} value={f.id}>{f.nombre}</option>
+                        ))}
+                      </select>
+                    </td>
+                  )}
+                  {modoEdicion && puedeAsignarFamilia && (
+                    <td>
+                      <select
+                        className="select select-xs select-bordered w-full"
+                        value={asignaciones[fila.id] ?? ''}
+                        onChange={e => setAsignaciones(prev => ({ ...prev, [fila.id]: e.target.value || null }))}
+                      >
+                        <option value="">— Sin cambio —</option>
+                        {(familias ?? []).flatMap(f =>
+                          (f.subfamilias ?? []).map(s => (
+                            <option key={s.id} value={s.id}>{f.nombre} / {s.nombre}</option>
+                          ))
+                        )}
+                      </select>
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -129,6 +174,19 @@ function TablaDatos({ datos, propuesta, fabricantes, familias }) {
           >
             {guardando ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
             Guardar {nAsignadas} cambio{nAsignadas !== 1 ? 's' : ''}
+          </button>
+        </div>
+      )}
+      {puedeRenombrar && !guardadoOk && nRenombres > 0 && (
+        <div className="p-2 border-t border-base-300 flex items-center justify-between gap-2">
+          <span className="text-xs text-base-content/50">{nRenombres} nombre{nRenombres !== 1 ? 's' : ''} modificado{nRenombres !== 1 ? 's' : ''}</span>
+          <button
+            className="btn btn-sm btn-primary gap-1"
+            onClick={guardarNombres}
+            disabled={guardando}
+          >
+            {guardando ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
+            Guardar nombres
           </button>
         </div>
       )}

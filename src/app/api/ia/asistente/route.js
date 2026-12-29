@@ -166,6 +166,53 @@ const TOOLS = {
     };
   },
 
+  analizar_nombres_fabricante: async (params) => {
+    const busqueda = params?.fabricante ?? '';
+    const fabricante = await db.fabricante.findFirst({
+      where: { nombre: { contains: busqueda, mode: 'insensitive' } },
+    });
+    if (!fabricante) return {
+      descripcion: `No se encontró fabricante "${busqueda}"`,
+      filas: [], columnas: [], propuesta: null,
+    };
+    const productos = await db.producto.findMany({
+      where: { fabricanteId: fabricante.id, activo: true },
+      take: 60,
+      select: {
+        id: true, nombre: true, material: true, espesor: true,
+        ancho: true, largo: true, referenciaFabricante: true,
+        subfamilia: { select: { nombre: true } },
+      },
+      orderBy: { nombre: 'asc' },
+    });
+    return {
+      descripcion: `${productos.length} productos activos de ${fabricante.nombre}`,
+      filas: productos.map(p => ({
+        id: p.id,
+        nombreActual: p.nombre,
+        subfamilia: p.subfamilia?.nombre ?? '—',
+        material: p.material ?? '—',
+        espesor: p.espesor ? `${p.espesor}mm` : '—',
+        dimensiones: p.ancho && p.largo ? `${p.ancho}×${p.largo}` : '—',
+        ref: p.referenciaFabricante ?? '—',
+        nombrePropuesto: '',
+      })),
+      columnas: [
+        { key: 'nombreActual', label: 'Nombre actual' },
+        { key: 'subfamilia', label: 'Subfamilia' },
+        { key: 'espesor', label: 'Espesor' },
+        { key: 'dimensiones', label: 'Dimensiones' },
+        { key: 'nombrePropuesto', label: 'Nombre propuesto' },
+      ],
+      propuesta: {
+        tipo: 'renombrar_productos',
+        texto: 'Revisa y edita los nombres propuestos. Pulsa "Guardar cambios" para aplicarlos.',
+        accionable: true,
+      },
+      fabricanteNombre: fabricante.nombre,
+    };
+  },
+
   ninguna: async () => null,
 };
 
@@ -176,17 +223,52 @@ async function clasificarHerramienta(mensaje, historial) {
     {
       role: 'system',
       content:
-        'Clasifica la solicitud en UNA de estas herramientas (escribe SOLO el nombre exacto): ' +
-        'productos_sin_fabricante, productos_sin_familia, productos_sin_precio, ' +
-        'stock_critico, pedidos_pendientes, estadisticas, clientes_inactivos, ninguna. ' +
-        'Si es una pregunta general o conversación, responde: ninguna.',
+        'Clasifica la solicitud en UNA herramienta. Responde SOLO con JSON: {"herramienta":"...","params":{}}.\n' +
+        'Herramientas disponibles:\n' +
+        '- productos_sin_fabricante\n' +
+        '- productos_sin_familia\n' +
+        '- productos_sin_precio\n' +
+        '- stock_critico\n' +
+        '- pedidos_pendientes\n' +
+        '- estadisticas\n' +
+        '- clientes_inactivos\n' +
+        '- analizar_nombres_fabricante (params: {"fabricante":"NOMBRE"}) — cuando piden analizar nombres/nomenclaturas de un fabricante\n' +
+        '- ninguna — para conversación o preguntas generales\n' +
+        'Ejemplo: {"herramienta":"analizar_nombres_fabricante","params":{"fabricante":"ALDAMA"}}',
     },
     ...historial.slice(-4),
     { role: 'user', content: mensaje },
-  ], { timeout: 30000 });
+  ], { format: 'json', timeout: 30000 });
 
-  const nombre = raw.trim().toLowerCase().replace(/[^a-z_]/g, '');
-  return Object.keys(TOOLS).includes(nombre) ? nombre : 'ninguna';
+  const parsed = parseJSON(raw);
+  const nombre = parsed?.herramienta?.trim().toLowerCase() ?? 'ninguna';
+  const params = parsed?.params ?? {};
+  return { herramienta: Object.keys(TOOLS).includes(nombre) ? nombre : 'ninguna', params };
+}
+
+// ─── Generar nombres propuestos con Ollama ────────────────────────────────────
+
+async function generarNombresPropuestos(filas, fabricanteNombre) {
+  const lista = filas.map(f =>
+    `ID:${f.id} | Actual:"${f.nombreActual}" | Subfamilia:${f.subfamilia} | Material:${f.material} | Espesor:${f.espesor} | Dim:${f.dimensiones}`
+  ).join('\n');
+
+  const raw = await ollamaChat([
+    {
+      role: 'system',
+      content:
+        `Eres un experto en nomenclatura industrial. Genera nombres estandarizados para productos de un almacén de bandas transportadoras.\n` +
+        `REGLA: El nombre debe seguir el patrón: ABREV_SUBFAMILIA - ${fabricanteNombre} - DESCRIPCION_CORTA\n` +
+        `Donde ABREV_SUBFAMILIA son las iniciales de la subfamilia (ej: "Faldón" → "FA", "Cierre Tronco" → "CT", "Faldeta" → "FA").\n` +
+        `DESCRIPCION_CORTA resume el producto: espesor + dimensiones si las hay (ej: "6mm-550x640"), o referencia si la tiene.\n` +
+        `Ejemplos correctos: "FA - ALDAMA - 6mm-550x640", "CT - ALDAMA - 12mm-600x1200", "FA - ALDAMA - 15mm-680x550"\n` +
+        `Responde SOLO con JSON: {"productos":[{"id":"...","nombrePropuesto":"..."}]}`,
+    },
+    { role: 'user', content: `Genera nombres para estos productos de ${fabricanteNombre}:\n${lista}` },
+  ], { format: 'json', timeout: 240000 });
+
+  const parsed = parseJSON(raw);
+  return parsed?.productos ?? [];
 }
 
 // ─── Generar respuesta ────────────────────────────────────────────────────────
@@ -223,12 +305,21 @@ export async function POST(request) {
     if (!mensaje?.trim()) return NextResponse.json({ error: 'Mensaje vacío' }, { status: 400 });
 
     // 1. Detectar herramienta
-    const herramienta = await clasificarHerramienta(mensaje, historial);
+    const { herramienta, params } = await clasificarHerramienta(mensaje, historial);
 
     // 2. Ejecutar herramienta
-    const datosTool = herramienta !== 'ninguna' ? await TOOLS[herramienta]() : null;
+    let datosTool = herramienta !== 'ninguna' ? await TOOLS[herramienta](params) : null;
 
-    // 3. Generar respuesta
+    // 3. Para análisis de nombres: generar propuestas con segundo paso Ollama
+    if (herramienta === 'analizar_nombres_fabricante' && datosTool?.filas?.length) {
+      const propuestas = await generarNombresPropuestos(datosTool.filas, datosTool.fabricanteNombre);
+      datosTool.filas = datosTool.filas.map(f => {
+        const p = propuestas.find(x => x.id === f.id);
+        return { ...f, nombrePropuesto: p?.nombrePropuesto ?? f.nombreActual };
+      });
+    }
+
+    // 4. Generar respuesta
     const texto = await generarRespuesta(mensaje, herramienta, datosTool, historial);
 
     return NextResponse.json({
