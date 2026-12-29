@@ -1,0 +1,348 @@
+"use client";
+import { useState, useRef, useEffect, useCallback } from 'react';
+import useSWR from 'swr';
+import { Send, Sparkles, Bot, User, Loader2, X, ChevronRight, AlertCircle } from 'lucide-react';
+
+// ─── Accesos rápidos ───────────────────────────────────────────────────────────
+const CHIPS = [
+  { label: 'Sin fabricante',  mensaje: '¿Qué productos no tienen fabricante asignado?' },
+  { label: 'Sin familia',     mensaje: '¿Qué productos no tienen familia asignada?' },
+  { label: 'Sin precio',      mensaje: '¿Qué productos tienen precio a 0?' },
+  { label: 'Stock crítico',   mensaje: '¿Qué materiales están por debajo del stock mínimo?' },
+  { label: 'Pedidos activos', mensaje: '¿Cuáles son los pedidos pendientes o en proceso?' },
+  { label: 'Clientes sin actividad', mensaje: '¿Qué clientes no han pedido en los últimos 3 meses?' },
+  { label: 'Estadísticas',    mensaje: 'Dame un resumen general del estado del almacén' },
+];
+
+// ─── Componente tabla de datos ─────────────────────────────────────────────────
+function TablaDatos({ datos, propuesta, fabricantes, familias }) {
+  const [modoEdicion, setModoEdicion] = useState(false);
+  const [asignaciones, setAsignaciones] = useState({});
+  const [guardando, setGuardando] = useState(false);
+  const [guardadoOk, setGuardadoOk] = useState(false);
+
+  if (!datos?.filas?.length) return null;
+
+  const puedeAsignarFabricante = propuesta?.tipo === 'asignar_fabricante';
+  const puedeAsignarFamilia   = propuesta?.tipo === 'asignar_familia';
+
+  async function guardarAsignaciones() {
+    const entries = Object.entries(asignaciones).filter(([, v]) => v);
+    if (!entries.length) return;
+    setGuardando(true);
+    try {
+      await Promise.all(entries.map(([id, valor]) =>
+        fetch(`/api/productos/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(
+            puedeAsignarFabricante ? { fabricanteId: valor } : { subfamiliaId: valor }
+          ),
+        })
+      ));
+      setGuardadoOk(true);
+      setModoEdicion(false);
+    } catch {
+      /* silencioso */
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  const nAsignadas = Object.values(asignaciones).filter(Boolean).length;
+
+  return (
+    <div className="mt-3 rounded-xl border border-base-300 overflow-hidden text-sm">
+      <div className="bg-base-200/60 px-3 py-2 flex items-center justify-between gap-2">
+        <span className="font-semibold text-xs text-base-content/60 uppercase tracking-wide">{datos.titulo}</span>
+        {(puedeAsignarFabricante || puedeAsignarFamilia) && !guardadoOk && (
+          <button
+            className="btn btn-xs btn-ghost gap-1"
+            onClick={() => setModoEdicion(v => !v)}
+          >
+            {modoEdicion ? <X className="w-3 h-3" /> : <Sparkles className="w-3 h-3 text-purple-400" />}
+            {modoEdicion ? 'Cancelar' : 'Asignar'}
+          </button>
+        )}
+        {guardadoOk && <span className="text-xs text-success">✓ Guardado</span>}
+      </div>
+      <div className="overflow-x-auto max-h-64">
+        <table className="table table-xs w-full">
+          <thead>
+            <tr>
+              {datos.columnas.map(c => <th key={c.key}>{c.label}</th>)}
+              {modoEdicion && <th>{puedeAsignarFabricante ? 'Fabricante' : 'Familia'}</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {datos.filas.slice(0, 50).map(fila => (
+              <tr key={fila.id} className={asignaciones[fila.id] ? 'bg-success/10' : ''}>
+                {datos.columnas.map(c => (
+                  <td key={c.key} className="max-w-[200px] truncate">{fila[c.key]}</td>
+                ))}
+                {modoEdicion && puedeAsignarFabricante && (
+                  <td>
+                    <select
+                      className="select select-xs select-bordered w-full"
+                      value={asignaciones[fila.id] ?? ''}
+                      onChange={e => setAsignaciones(prev => ({ ...prev, [fila.id]: e.target.value || null }))}
+                    >
+                      <option value="">— Sin cambio —</option>
+                      {(fabricantes ?? []).map(f => (
+                        <option key={f.id} value={f.id}>{f.nombre}</option>
+                      ))}
+                    </select>
+                  </td>
+                )}
+                {modoEdicion && puedeAsignarFamilia && (
+                  <td>
+                    <select
+                      className="select select-xs select-bordered w-full"
+                      value={asignaciones[fila.id] ?? ''}
+                      onChange={e => setAsignaciones(prev => ({ ...prev, [fila.id]: e.target.value || null }))}
+                    >
+                      <option value="">— Sin cambio —</option>
+                      {(familias ?? []).flatMap(f =>
+                        (f.subfamilias ?? []).map(s => (
+                          <option key={s.id} value={s.id}>{f.nombre} / {s.nombre}</option>
+                        ))
+                      )}
+                    </select>
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {datos.filas.length > 50 && (
+        <div className="text-xs text-center py-1 text-base-content/40">
+          Mostrando 50 de {datos.filas.length}
+        </div>
+      )}
+      {modoEdicion && nAsignadas > 0 && (
+        <div className="p-2 border-t border-base-300 flex justify-end">
+          <button
+            className="btn btn-sm btn-primary gap-1"
+            onClick={guardarAsignaciones}
+            disabled={guardando}
+          >
+            {guardando ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
+            Guardar {nAsignadas} cambio{nAsignadas !== 1 ? 's' : ''}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Burbuja de mensaje ────────────────────────────────────────────────────────
+function Mensaje({ msg, fabricantes, familias }) {
+  const esUsuario = msg.role === 'user';
+  return (
+    <div className={`flex gap-3 ${esUsuario ? 'flex-row-reverse' : ''}`}>
+      <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-1
+        ${esUsuario ? 'bg-primary/20' : 'bg-purple-500/20'}`}>
+        {esUsuario
+          ? <User className="w-4 h-4 text-primary" />
+          : <Bot className="w-4 h-4 text-purple-500" />
+        }
+      </div>
+      <div className={`flex-1 max-w-[85%] ${esUsuario ? 'items-end' : 'items-start'} flex flex-col gap-2`}>
+        <div className={`rounded-2xl px-4 py-3 text-sm leading-relaxed
+          ${esUsuario
+            ? 'bg-primary text-primary-content rounded-tr-sm'
+            : 'bg-base-200 rounded-tl-sm'
+          }`}>
+          <p className="whitespace-pre-wrap">{msg.content}</p>
+        </div>
+
+        {/* Tabla de datos */}
+        {msg.datos && (
+          <div className="w-full">
+            <TablaDatos
+              datos={msg.datos}
+              propuesta={msg.propuesta}
+              fabricantes={fabricantes}
+              familias={familias}
+            />
+          </div>
+        )}
+
+        {/* Propuesta de mejora */}
+        {msg.propuesta && (
+          <div className="w-full bg-purple-500/10 border border-purple-500/20 rounded-xl px-3 py-2.5 flex items-start gap-2">
+            <Sparkles className="w-4 h-4 text-purple-500 mt-0.5 shrink-0" />
+            <p className="text-xs text-base-content/70 leading-relaxed">{msg.propuesta.texto}</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Página principal ─────────────────────────────────────────────────────────
+export default function AsistenteIAPage() {
+  const [mensajes, setMensajes] = useState([
+    {
+      id: 0,
+      role: 'assistant',
+      content: '¡Hola! Soy tu asistente IA del almacén. Puedo consultarte la base de datos, detectar problemas y proponerte mejoras.\n\nPrueba con los accesos rápidos de abajo o escríbeme directamente.',
+    },
+  ]);
+  const [input, setInput] = useState('');
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState(null);
+  const bottomRef = useRef(null);
+  const inputRef  = useRef(null);
+
+  const { data: fabricantes = [] } = useSWR('/api/fabricantes');
+  const { data: familias = [] }    = useSWR('/api/familias');
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [mensajes, cargando]);
+
+  const enviar = useCallback(async (texto) => {
+    const msgTexto = texto ?? input.trim();
+    if (!msgTexto || cargando) return;
+    setInput('');
+    setError(null);
+
+    const historialOllama = mensajes
+      .filter(m => m.id > 0)
+      .slice(-8)
+      .map(m => ({ role: m.role, content: m.content }));
+
+    setMensajes(prev => [...prev, {
+      id: Date.now(),
+      role: 'user',
+      content: msgTexto,
+    }]);
+
+    setCargando(true);
+    try {
+      const res = await fetch('/api/ia/asistente', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mensaje: msgTexto, historial: historialOllama }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error ?? 'Error del servidor');
+
+      setMensajes(prev => [...prev, {
+        id: Date.now() + 1,
+        role: 'assistant',
+        content: d.texto,
+        datos: d.datos ?? null,
+        propuesta: d.propuesta ?? null,
+        herramienta: d.herramienta,
+      }]);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setCargando(false);
+      setTimeout(() => inputRef.current?.focus(), 50);
+    }
+  }, [input, cargando, mensajes]);
+
+  function handleKeyDown(e) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); }
+  }
+
+  return (
+    <div className="flex flex-col h-[calc(100vh-4rem)]">
+      {/* Header */}
+      <div className="px-4 py-3 border-b border-base-200 flex items-center gap-2 shrink-0">
+        <div className="w-8 h-8 rounded-full bg-purple-500/20 flex items-center justify-center">
+          <Sparkles className="w-4 h-4 text-purple-500" />
+        </div>
+        <div>
+          <h1 className="font-semibold text-sm">Asistente IA</h1>
+          <p className="text-xs text-base-content/40">Consultas y mejoras · qwen2.5:3b</p>
+        </div>
+        <button
+          className="btn btn-ghost btn-xs ml-auto"
+          onClick={() => setMensajes([mensajes[0]])}
+          title="Nueva conversación"
+        >
+          <X className="w-3.5 h-3.5" /> Nueva
+        </button>
+      </div>
+
+      {/* Chips de acceso rápido */}
+      <div className="px-3 py-2 border-b border-base-200 flex gap-2 overflow-x-auto shrink-0 scrollbar-thin">
+        {CHIPS.map(chip => (
+          <button
+            key={chip.label}
+            className="btn btn-xs btn-ghost border border-base-300 whitespace-nowrap gap-1"
+            onClick={() => enviar(chip.mensaje)}
+            disabled={cargando}
+          >
+            <ChevronRight className="w-3 h-3 text-purple-400" />
+            {chip.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Mensajes */}
+      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
+        {mensajes.map(msg => (
+          <Mensaje
+            key={msg.id}
+            msg={msg}
+            fabricantes={fabricantes}
+            familias={familias}
+          />
+        ))}
+        {cargando && (
+          <div className="flex gap-3">
+            <div className="w-8 h-8 rounded-full bg-purple-500/20 flex items-center justify-center shrink-0">
+              <Bot className="w-4 h-4 text-purple-500" />
+            </div>
+            <div className="bg-base-200 rounded-2xl rounded-tl-sm px-4 py-3 flex items-center gap-2 text-sm text-base-content/50">
+              <Loader2 className="w-4 h-4 animate-spin text-purple-400" />
+              Pensando…
+            </div>
+          </div>
+        )}
+        {error && (
+          <div className="flex items-center gap-2 text-sm text-error bg-error/10 rounded-xl px-3 py-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            {error}
+          </div>
+        )}
+        <div ref={bottomRef} />
+      </div>
+
+      {/* Input */}
+      <div className="px-4 py-3 border-t border-base-200 shrink-0">
+        <div className="flex gap-2 items-end">
+          <textarea
+            ref={inputRef}
+            className="flex-1 textarea textarea-bordered resize-none text-sm leading-relaxed min-h-[44px] max-h-32"
+            rows={1}
+            placeholder="Escríbeme… (Enter para enviar)"
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            disabled={cargando}
+          />
+          <button
+            className="btn btn-primary btn-square"
+            onClick={() => enviar()}
+            disabled={!input.trim() || cargando}
+          >
+            {cargando
+              ? <Loader2 className="w-4 h-4 animate-spin" />
+              : <Send className="w-4 h-4" />
+            }
+          </button>
+        </div>
+        <p className="text-xs text-base-content/30 mt-1">
+          Shift+Enter para nueva línea · Los cambios en la tabla se guardan al confirmar
+        </p>
+      </div>
+    </div>
+  );
+}

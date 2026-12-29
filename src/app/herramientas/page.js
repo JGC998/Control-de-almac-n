@@ -1,5 +1,5 @@
 import HubPage from '@/componentes/layout/HubPage';
-import { Wrench, Calculator, Truck, TrendingUp, FileText, Ruler, Factory, QrCode, BarChart2, Timer, Tags } from 'lucide-react';
+import { Wrench, Calculator, Truck, TrendingUp, FileText, Ruler, Factory, QrCode, BarChart2, Timer, Tags, Sparkles } from 'lucide-react';
 
 export const metadata = { title: 'Herramientas — CRM Taller' };
 
@@ -80,6 +80,13 @@ export default function HerramientasHub() {
           titulo: 'Estadísticas de pedidos',
           descripcion: 'Tiempo medio de fabricación por pedido: desde la creación hasta la entrega. Desglosado por familia de producto, tamaño del pedido y tendencia mensual.',
           accion: 'Ver estadísticas',
+        },
+        {
+          href: '/herramientas/asistente-ia',
+          icon: Sparkles,
+          titulo: 'Asistente IA',
+          descripcion: 'Consulta la base de datos en lenguaje natural. Detecta productos sin fabricante, stock crítico, pedidos pendientes y propone mejoras accionables.',
+          accion: 'Abrir asistente',
         },
       ]}
     />
