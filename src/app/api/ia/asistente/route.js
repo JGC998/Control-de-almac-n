@@ -168,9 +168,10 @@ const TOOLS = {
 
   analizar_nombres_fabricante: async (params) => {
     const busqueda = params?.fabricante ?? '';
-    const fabricante = await db.fabricante.findFirst({
-      where: { nombre: { contains: busqueda, mode: 'insensitive' } },
-    });
+    const todosFabricantes = await db.fabricante.findMany({ select: { id: true, nombre: true } });
+    const fabricante = todosFabricantes.find(f =>
+      f.nombre.toLowerCase().includes(busqueda.toLowerCase())
+    );
     if (!fabricante) return {
       descripcion: `No se encontró fabricante "${busqueda}"`,
       filas: [], columnas: [], propuesta: null,
