@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { ollamaChat, parseJSON } from '@/lib/ollama';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 300; // 5 minutos
 
 // ─── Herramientas disponibles ─────────────────────────────────────────────────
 
@@ -182,7 +183,7 @@ async function clasificarHerramienta(mensaje, historial) {
     },
     ...historial.slice(-4),
     { role: 'user', content: mensaje },
-  ], { timeout: 10000 });
+  ], { timeout: 30000 });
 
   const nombre = raw.trim().toLowerCase().replace(/[^a-z_]/g, '');
   return Object.keys(TOOLS).includes(nombre) ? nombre : 'ninguna';
@@ -209,7 +210,7 @@ async function generarRespuesta(mensaje, herramienta, datosTool, historial) {
         ? `${mensaje}\n\n${contexto}`
         : mensaje,
     },
-  ], { timeout: 25000 });
+  ], { timeout: 300000 });
 
   return respRaw;
 }
