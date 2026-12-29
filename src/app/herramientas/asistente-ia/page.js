@@ -250,6 +250,7 @@ export default function AsistenteIAPage() {
   ]);
   const [input, setInput] = useState('');
   const [cargando, setCargando] = useState(false);
+  const [progreso, setProgreso] = useState('');
   const [error, setError] = useState(null);
   const bottomRef = useRef(null);
   const inputRef  = useRef(null);
@@ -266,6 +267,7 @@ export default function AsistenteIAPage() {
     if (!msgTexto || cargando) return;
     setInput('');
     setError(null);
+    setProgreso('');
 
     const historialOllama = mensajes
       .filter(m => m.id > 0)
@@ -285,21 +287,47 @@ export default function AsistenteIAPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mensaje: msgTexto, historial: historialOllama }),
       });
-      const d = await res.json();
-      if (!res.ok) throw new Error(d.error ?? 'Error del servidor');
+      if (!res.ok) throw new Error('Error del servidor');
 
-      setMensajes(prev => [...prev, {
-        id: Date.now() + 1,
-        role: 'assistant',
-        content: d.texto,
-        datos: d.datos ?? null,
-        propuesta: d.propuesta ?? null,
-        herramienta: d.herramienta,
-      }]);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          try {
+            const data = JSON.parse(line.slice(6));
+            if (data.tipo === 'progreso') {
+              setProgreso(data.texto);
+            } else if (data.tipo === 'resultado') {
+              setProgreso('');
+              setMensajes(prev => [...prev, {
+                id: Date.now() + 1,
+                role: 'assistant',
+                content: data.texto,
+                datos: data.datos ?? null,
+                propuesta: data.propuesta ?? null,
+                herramienta: data.herramienta,
+              }]);
+            } else if (data.tipo === 'error') {
+              throw new Error(data.error);
+            }
+          } catch (parseErr) {
+            if (parseErr.message !== 'Unexpected end of JSON input') throw parseErr;
+          }
+        }
+      }
     } catch (e) {
       setError(e.message);
     } finally {
       setCargando(false);
+      setProgreso('');
       setTimeout(() => inputRef.current?.focus(), 50);
     }
   }, [input, cargando, mensajes]);
@@ -359,8 +387,8 @@ export default function AsistenteIAPage() {
               <Bot className="w-4 h-4 text-purple-500" />
             </div>
             <div className="bg-base-200 rounded-2xl rounded-tl-sm px-4 py-3 flex items-center gap-2 text-sm text-base-content/50">
-              <Loader2 className="w-4 h-4 animate-spin text-purple-400" />
-              Pensando…
+              <Loader2 className="w-4 h-4 animate-spin text-purple-400 shrink-0" />
+              {progreso || 'Iniciando…'}
             </div>
           </div>
         )}

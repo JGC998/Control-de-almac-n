@@ -298,45 +298,74 @@ async function generarRespuesta(mensaje, herramienta, datosTool, historial) {
   return respRaw;
 }
 
-// ─── Handler ─────────────────────────────────────────────────────────────────
+// ─── Handler con SSE ──────────────────────────────────────────────────────────
 
 export async function POST(request) {
-  try {
-    const { mensaje, historial = [] } = await request.json();
-    if (!mensaje?.trim()) return NextResponse.json({ error: 'Mensaje vacío' }, { status: 400 });
+  const { mensaje, historial = [] } = await request.json();
+  if (!mensaje?.trim()) return NextResponse.json({ error: 'Mensaje vacío' }, { status: 400 });
 
-    // 1. Detectar herramienta
-    const { herramienta, params } = await clasificarHerramienta(mensaje, historial);
+  const encoder = new TextEncoder();
 
-    // 2. Ejecutar herramienta
-    let datosTool = herramienta !== 'ninguna' ? await TOOLS[herramienta](params) : null;
+  const stream = new ReadableStream({
+    async start(controller) {
+      function send(data) {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
+      }
 
-    // 3. Para análisis de nombres: generar propuestas con segundo paso Ollama
-    if (herramienta === 'analizar_nombres_fabricante' && datosTool?.filas?.length) {
-      const propuestas = await generarNombresPropuestos(datosTool.filas, datosTool.fabricanteNombre);
-      datosTool.filas = datosTool.filas.map(f => {
-        const p = propuestas.find(x => x.id === f.id);
-        return { ...f, nombrePropuesto: p?.nombrePropuesto ?? f.nombreActual };
-      });
-    }
+      try {
+        // Paso 1: clasificar
+        send({ tipo: 'progreso', texto: 'Analizando tu pregunta…' });
+        const { herramienta, params } = await clasificarHerramienta(mensaje, historial);
 
-    // 4. Generar respuesta
-    const texto = await generarRespuesta(mensaje, herramienta, datosTool, historial);
+        // Paso 2: consultar BD
+        let datosTool = null;
+        if (herramienta !== 'ninguna') {
+          send({ tipo: 'progreso', texto: 'Consultando base de datos…' });
+          datosTool = await TOOLS[herramienta](params);
+        }
 
-    return NextResponse.json({
-      texto,
-      herramienta,
-      datos: datosTool ? {
-        titulo: datosTool.descripcion,
-        columnas: datosTool.columnas,
-        filas: datosTool.filas,
-      } : null,
-      propuesta: datosTool?.propuesta ?? null,
-    });
-  } catch (err) {
-    if (err.name === 'AbortError') {
-      return NextResponse.json({ error: 'Ollama no respondió a tiempo.' }, { status: 504 });
-    }
-    return NextResponse.json({ error: err.message }, { status: 500 });
-  }
+        // Paso 3: generar nombres propuestos (solo para analizar_nombres_fabricante)
+        if (herramienta === 'analizar_nombres_fabricante' && datosTool?.filas?.length) {
+          send({ tipo: 'progreso', texto: `Generando nombres para ${datosTool.filas.length} productos… (puede tardar varios minutos)` });
+          const propuestas = await generarNombresPropuestos(datosTool.filas, datosTool.fabricanteNombre);
+          datosTool.filas = datosTool.filas.map(f => {
+            const p = propuestas.find(x => x.id === f.id);
+            return { ...f, nombrePropuesto: p?.nombrePropuesto ?? f.nombreActual };
+          });
+        }
+
+        // Paso 4: redactar respuesta
+        send({ tipo: 'progreso', texto: 'Redactando respuesta…' });
+        const texto = await generarRespuesta(mensaje, herramienta, datosTool, historial);
+
+        // Resultado final
+        send({
+          tipo: 'resultado',
+          texto,
+          herramienta,
+          datos: datosTool ? {
+            titulo: datosTool.descripcion,
+            columnas: datosTool.columnas,
+            filas: datosTool.filas,
+          } : null,
+          propuesta: datosTool?.propuesta ?? null,
+        });
+      } catch (err) {
+        send({
+          tipo: 'error',
+          error: err.name === 'AbortError' ? 'Ollama no respondió a tiempo.' : err.message,
+        });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      'Connection': 'keep-alive',
+    },
+  });
 }
